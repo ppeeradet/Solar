@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '10';
+const VERSION = '11';
 const C = window.SolarCalc;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -43,68 +43,6 @@ function compute() {
   const cyc = C.cycles(S.raw, rows, today);
   const vals = C.dailyValue(rows, cyc);
   M = { today, rows, cyc, vals, cur: cyc[cyc.length - 1], q: C.quality(rows, today) };
-}
-
-// ---------- กราฟ SVG ----------
-function bars({ labels, series, ref, refLabel, h = 170, fmt = v => nf(v, 1), stacked = false, signed = false }) {
-  const W = 340, pl = 30, pr = 6, pt = 10, pb = 22, n = labels.length;
-  const vals = stacked ? labels.map((_, i) => series.reduce((s, x) => s + Math.max(0, x.values[i] || 0), 0)) : series.flatMap(s => s.values);
-  let max = Math.max(...vals.filter(Number.isFinite), ref || 0, 0.01), min = signed ? Math.min(0, ...vals.filter(Number.isFinite)) : 0;
-  max *= 1.08; if (min < 0) min *= 1.08;
-  const y = v => pt + (h - pt - pb) * (1 - (v - min) / (max - min));
-  const bw = (W - pl - pr) / n, gw = bw * 0.78, sw = stacked ? gw : gw / series.length;
-  let g = '';
-  [min, (min + max) / 2, max].forEach(v => { g += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${pl - 3}" y="${y(v) + 3}" text-anchor="end">${fmt(v)}</text>`; });
-  labels.forEach((lb, i) => {
-    let base = 0;
-    series.forEach((s, j) => {
-      const v = s.values[i]; if (!Number.isFinite(v)) return;
-      const x = pl + i * bw + (bw - gw) / 2 + (stacked ? 0 : j * sw);
-      const top = stacked ? y(base + v) : y(Math.max(v, 0)), bot = stacked ? y(base) : y(Math.min(v, 0));
-      const col = typeof s.color === 'function' ? s.color(v, i) : s.color;
-      g += `<rect x="${x}" y="${top}" width="${Math.max(1, sw - 1)}" height="${Math.max(0.5, bot - top)}" rx="1.5" fill="${col}" opacity="${s.op || 1}"><title>${esc(lb)} ${esc(s.name)}: ${fmt(v)}</title></rect>`;
-      if (stacked) base += v;
-    });
-    const every = Math.ceil(n / 8);
-    if ((i % every === 0 && n - 1 - i >= every / 2) || i === n - 1) g += `<text x="${pl + i * bw + bw / 2}" y="${h - 6}" text-anchor="middle">${esc(lb)}</text>`;
-  });
-  if (min < 0) g += `<line x1="${pl}" x2="${W - pr}" y1="${y(0)}" y2="${y(0)}" stroke="var(--mute)"/>`;
-  if (ref) g += `<line x1="${pl}" x2="${W - pr}" y1="${y(ref)}" y2="${y(ref)}" stroke="var(--bad)" stroke-dasharray="4 3"/><text x="${W - pr}" y="${y(ref) - 3}" text-anchor="end" style="fill:var(--bad)">${esc(refLabel || '')}</text>`;
-  const leg = series.length > 1 || ref ? `<div class="legend">${series.map(s => `<span><i style="background:${typeof s.color === 'string' ? s.color : 'var(--sun)'}"></i>${esc(s.name)}</span>`).join('')}${ref ? `<span><i style="background:var(--bad)"></i>${esc(refLabel)}</span>` : ''}</div>` : '';
-  return `<svg viewBox="0 0 ${W} ${h}" role="img">${g}</svg>${leg}`;
-}
-function lines({ labels, series, ref, refLabel, h = 170, fmt = v => nf(v, 0) }) {
-  const W = 340, pl = 30, pr = 6, pt = 10, pb = 22, n = labels.length;
-  const all = series.flatMap(s => s.values).filter(Number.isFinite);
-  let max = Math.max(...all, ref || 0) * 1.08, min = Math.min(0, ...all);
-  const x = i => pl + (W - pl - pr) * (n > 1 ? i / (n - 1) : .5), y = v => pt + (h - pt - pb) * (1 - (v - min) / (max - min || 1));
-  let g = '';
-  [min, (min + max) / 2, max].forEach(v => { g += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${pl - 3}" y="${y(v) + 3}" text-anchor="end">${fmt(v)}</text>`; });
-  for (const s of series) {
-    const pts = s.values.map((v, i) => Number.isFinite(v) ? `${x(i).toFixed(1)},${y(v).toFixed(1)}` : null).filter(Boolean);
-    g += `<polyline fill="none" stroke="${s.color}" stroke-width="${s.w || 1.8}" ${s.dash ? 'stroke-dasharray="3 3"' : ''} points="${pts.join(' ')}"/>`;
-  }
-  const every = Math.ceil(n / 7);
-  labels.forEach((lb, i) => { if ((i % every === 0 && n - 1 - i >= every / 2) || i === n - 1) g += `<text x="${x(i)}" y="${h - 6}" text-anchor="middle">${esc(lb)}</text>`; });
-  if (ref) g += `<line x1="${pl}" x2="${W - pr}" y1="${y(ref)}" y2="${y(ref)}" stroke="var(--bad)" stroke-dasharray="4 3"/><text x="${W - pr}" y="${y(ref) - 3}" text-anchor="end" style="fill:var(--bad)">${esc(refLabel || '')}</text>`;
-  return `<svg viewBox="0 0 ${W} ${h}" role="img">${g}</svg><div class="legend">${series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}${ref ? `<span><i style="background:var(--bad)"></i>${esc(refLabel)}</span>` : ''}</div>`;
-}
-function heat(vals, be) {
-  if (!vals.length) return '';
-  const first = vals[0].date, start = C.addDays(first, -((C.D(first).getUTCDay() + 6) % 7)), last = vals[vals.length - 1].date;
-  const weeks = Math.ceil((C.diffDays(start, last) + 1) / 7), cs = 15, W = 34 + weeks * (cs + 2), H = 7 * (cs + 2) + 16;
-  const map = {}; vals.forEach(v => map[v.date] = v);
-  const max = Math.max(...vals.map(v => v.solar));
-  let g = '';
-  ['จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา'].forEach((d, i) => { if (i % 2 === 0) g += `<text x="0" y="${16 + i * (cs + 2) + 11}">${d}</text>`; });
-  for (let w = 0; w < weeks; w++) for (let d = 0; d < 7; d++) {
-    const date = C.addDays(start, w * 7 + d), v = map[date], x = 24 + w * (cs + 2), y = 16 + d * (cs + 2);
-    if (d === 0 && (+date.slice(8) <= 7 || w === 0)) g += `<text x="${x}" y="10">${MON[+date.slice(5, 7) - 1]}</text>`;
-    if (!v) { if (date >= first && date <= last) g += `<rect x="${x}" y="${y}" width="${cs}" height="${cs}" rx="3" fill="none" stroke="var(--bad)" stroke-dasharray="2 2"/>`; continue; }
-    const a = 0.15 + 0.85 * v.solar / max;
-    g += `<rect x="${x}" y="${y}" width="${cs}" height="${cs}" rx="3" fill="var(--sun)" fill-opacity="${a.toFixed(2)}" ${be && v.solar >= be ? 'stroke="var(--good)" stroke-width="2"' : ''}><title>${thd(date)}: ${nf(v.solar, 2)} kWh</title></rect>`;
-  }
-  return `<div class="tbl"><svg viewBox="0 0 ${W} ${H}" style="min-width:${Math.min(W, 700)}px;max-width:${W * 1.6}px">${g}</svg></div><div class="legend"><span>สีเข้ม = ผลิตมาก</span>${be ? '<span>ขอบเขียว = ถึงจุดคุ้มทุน</span>' : ''}<span>กรอบประแดง = ไม่มีข้อมูล</span></div>`;
 }
 
 // ---------- หน้า ----------
@@ -228,9 +166,7 @@ pageFns.home = () => {
     </table></div>
     ${r30.n < 30 ? `<div class="mute">30 วันมีข้อมูล ${r30.n} วัน</div>` : ''}
   </div>
-  <div class="card"><h2>ผลิต vs ใช้ไฟ 30 วัน</h2>
-    ${bars({ labels: M.vals.slice(-30).map(v => thd(v.date)), series: [{ name: 'ผลิต', color: 'var(--sun)', values: M.vals.slice(-30).map(v => v.solar) }, { name: 'ใช้ไฟ', color: 'var(--home)', op: .55, values: M.vals.slice(-30).map(v => v.home) }], ref: be, refLabel: 'จุดคุ้มทุน' })}
-  </div>`;
+`;
 };
 const prevSum = c => C.summarize(M.vals.filter(v => v.cycle === c), {});
 
@@ -259,8 +195,7 @@ pageFns.avg = () => {
   }).join('');
   const actCard = `<div class="card"><h2>ค่าไฟตามจริง รวมทั้งช่วง (บาท)</h2>
     <div class="tbl"><table style="font-size:14px"><tr><th>ช่วง</th><th>มีโซลาร์</th><th>ไม่มีโซลาร์</th><th>ประหยัด</th></tr>${actRows}</table></div>
-    <details style="margin-top:8px"><summary class="mute" style="cursor:pointer">วิธีคิดและข้อจำกัด</summary><div class="mute" style="margin-top:6px">${S.avgKind === 'cycle' ? 'คิดจากหน่วยที่ซื้อจริงถึงวันล่าสุดของรอบ ตามขั้นบันไดจริง รวมค่าบริการ Ft VAT ไม่ขยายเป็นทั้งรอบ · "บิล PEA" (บรรทัดเล็กใต้ชื่อรอบ) = ยอดบิลจริงจากแท็บ PEA_Bills ครอบคลุมวันก่อนเริ่มระบบ (ก่อน 27 ต.ค.) ที่แอปไม่มีข้อมูล จึงเทียบตรงกับคอลัมน์ซ้ายไม่ได้' : 'ปันค่าไฟรายวันตามขั้นบันไดสะสมของรอบบิลที่วันนั้นอยู่ + ปันค่าบริการเท่ากันทุกวัน แล้วรวมเป็น' + (S.avgKind === 'month' ? 'เดือนปฏิทิน' : 'สัปดาห์ (จันทร์–อาทิตย์)') + ' เดือน/สัปดาห์ที่คาบเกี่ยวสองรอบบิลจึงรวมสองอัตราสะสม ไม่ใช่ยอดบิลที่ PEA ออกจริง'} ${zeroExport() ? ' · ผลิต = หน่วยที่แผงผลิตจริงแต่ถูกจำกัดตามโหลดบ้าน (Zero Export) ไม่ใช่กำลังสูงสุดของแผง' : ''} · แถวสีจาง = ข้อมูลยังไม่ครบช่วง (n/วัน) ยอดน้อยกว่าความจริง เทียบกับช่วงอื่นตรงๆ ไม่ได้ · % ข้างยอดมีโซลาร์ = เทียบช่วงก่อนหน้าเมื่อครบทั้งคู่</div></details></div>
-  <div class="card"><h2>ค่าไฟรวมต่อช่วง (บาท)</h2>${bars({ labels: G.map(lab), series: [{ name: 'ไม่มีโซลาร์', color: 'var(--mute)', values: G.map(g => costOf(g).n) }, { name: 'มีโซลาร์', color: 'var(--sun)', values: G.map(g => costOf(g).a) }], fmt: v => nf(v, 0) })}</div>`;
+    <details style="margin-top:8px"><summary class="mute" style="cursor:pointer">วิธีคิดและข้อจำกัด</summary><div class="mute" style="margin-top:6px">${S.avgKind === 'cycle' ? 'คิดจากหน่วยที่ซื้อจริงถึงวันล่าสุดของรอบ ตามขั้นบันไดจริง รวมค่าบริการ Ft VAT ไม่ขยายเป็นทั้งรอบ · "บิล PEA" (บรรทัดเล็กใต้ชื่อรอบ) = ยอดบิลจริงจากแท็บ PEA_Bills ครอบคลุมวันก่อนเริ่มระบบ (ก่อน 27 ต.ค.) ที่แอปไม่มีข้อมูล จึงเทียบตรงกับคอลัมน์ซ้ายไม่ได้' : 'ปันค่าไฟรายวันตามขั้นบันไดสะสมของรอบบิลที่วันนั้นอยู่ + ปันค่าบริการเท่ากันทุกวัน แล้วรวมเป็น' + (S.avgKind === 'month' ? 'เดือนปฏิทิน' : 'สัปดาห์ (จันทร์–อาทิตย์)') + ' เดือน/สัปดาห์ที่คาบเกี่ยวสองรอบบิลจึงรวมสองอัตราสะสม ไม่ใช่ยอดบิลที่ PEA ออกจริง'} ${zeroExport() ? ' · ผลิต = หน่วยที่แผงผลิตจริงแต่ถูกจำกัดตามโหลดบ้าน (Zero Export) ไม่ใช่กำลังสูงสุดของแผง' : ''} · แถวสีจาง = ข้อมูลยังไม่ครบช่วง (n/วัน) ยอดน้อยกว่าความจริง เทียบกับช่วงอื่นตรงๆ ไม่ได้ · % ข้างยอดมีโซลาร์ = เทียบช่วงก่อนหน้าเมื่อครบทั้งคู่</div></details></div>`;
   const actCardHtml = actCard;
   return `<div class="seg">${kinds.map(([k, n]) => `<button class="chip" data-avg="${k}" aria-pressed="${S.avgKind === k}">${n}</button>`).join('')}</div>
   ${actCardHtml}
@@ -268,7 +203,6 @@ pageFns.avg = () => {
     <div class="tbl"><table><tr><th>ช่วง</th><th>ผลิต</th><th>ใช้ไฟ</th><th>ซื้อ</th><th>จากโซลาร์</th>${ZE ? '' : '<th>kWh/kWp</th>'}<th>ประหยัด ฿</th><th>สุทธิ ฿</th></tr>${rowsHtml}</table></div>
     <div class="mute">kWh/วัน · บาท/วัน · "จากโซลาร์" = (ใช้ไฟ − ซื้อ) ÷ ใช้ไฟ คิดจากผลรวม ไม่ใช่เฉลี่ยของ % · % ข้างค่าผลิต = เทียบช่วงก่อนหน้า (ช่วงที่ไม่ครบเทียบตรงไม่ได้)</div>
   </div>
-  <div class="card"><h2>สุทธิต่อวัน (บาท)</h2>${bars({ labels: G.map(lab), series: [{ name: 'สุทธิ', color: v => v >= 0 ? 'var(--exp)' : 'var(--bad)', values: G.map(g => g.net) }], signed: true })}</div>
   ${cycTbl}`;
 };
 
@@ -277,14 +211,12 @@ pageFns.daily = () => {
   const be = M.cur.breakEvenSolarPerDay, st = C.stats(v, be);
   const ma = v.map((_, i) => { const w = v.slice(Math.max(0, i - 6), i + 1); return C.mean(w.map(x => x.solar)); });
   return `<div class="seg">${[[30, '30 วัน'], [90, '90 วัน'], [0, 'ทั้งหมด']].map(([k, t]) => `<button class="chip" data-range="${k}" aria-pressed="${S.dayRange === k}">${t}</button>`).join('')}</div>
-  <div class="card"><h2>แนวโน้มผลิตไฟ</h2>${lines({ labels: v.map(x => thd(x.date)), series: [{ name: 'ผลิต/วัน', color: 'var(--sun)', values: v.map(x => x.solar), w: 1.2 }, { name: 'เฉลี่ย 7 วัน', color: 'var(--ink)', values: ma }, { name: 'ใช้ไฟ/วัน', color: 'var(--home)', values: v.map(x => x.home), w: 1.2, dash: 1 }], ref: be, refLabel: 'จุดคุ้มทุน', fmt: x => nf(x, 0) })}</div>
   <div class="card"><h2>การกระจาย (kWh/วัน)</h2>
     <div class="kpis"><div class="kpi"><span>เฉลี่ย</span><b>${nf(st.mean, 2)}</b></div><div class="kpi"><span>มัธยฐาน</span><b>${nf(st.median, 2)}</b></div><div class="kpi"><span>P25 – P75</span><b>${nf(st.p25, 1)}–${nf(st.p75, 1)}</b></div><div class="kpi"><span>ถึงจุดคุ้มทุน</span><b>${st.daysAtBE ?? '–'}/${st.n}</b><span>วัน</span></div></div>
     <div class="row" style="margin-top:10px"><div class="mute">ดีสุด ${thdy(st.best.date)}: <b>${nf(st.best.solar, 2)}</b> kWh</div><div class="mute">แย่สุด ${thdy(st.worst.date)}: <b>${nf(st.worst.solar, 2)}</b> kWh</div></div>
   </div>
-  <div class="card"><h2>ปฏิทินผลิตไฟ</h2>${heat(v, be)}</div>
-  <div class="card"><h2>รายวัน</h2><div class="tbl"><table><tr><th>วัน</th><th>ผลิต</th><th>ใช้</th><th>ซื้อ</th><th>จากโซลาร์</th><th>สุทธิ ฿</th></tr>
-  ${[...v].reverse().map(x => `<tr><td>${thd(x.date)}</td><td>${nf(x.solar, 2)}</td><td>${nf(x.home, 2)}</td><td>${nf(x.imp, 2)}</td><td>${nf((x.home - x.imp) / x.home * 100, 0)}%</td><td class="${cls(x.net)}">${sgn(x.net, 1)}</td></tr>`).join('')}</table></div></div>`;
+  <div class="card"><h2>รายวัน</h2><div class="tbl"><table><tr><th>วัน</th><th>ผลิต</th><th>เฉลี่ย 7 วัน</th><th>ใช้</th><th>ซื้อ</th><th>จากโซลาร์</th><th>สุทธิ ฿</th></tr>
+  ${v.map((x, i) => ({ x, m: ma[i] })).reverse().map(({ x, m }) => `<tr><td>${thd(x.date)}</td><td>${nf(x.solar, 2)}</td><td>${nf(m, 2)}</td><td>${nf(x.home, 2)}</td><td>${nf(x.imp, 2)}</td><td>${nf((x.home - x.imp) / x.home * 100, 0)}%</td><td class="${cls(x.net)}">${sgn(x.net, 1)}</td></tr>`).join('')}</table></div></div>`;
 };
 
 pageFns.panels = () => {
@@ -292,12 +224,9 @@ pageFns.panels = () => {
   const alerts = pa.panels.filter(p => p.alert);
   const invs = [...new Set(pa.panels.map(p => p.inv))];
   return `${zeBanner()}${alerts.length ? alerts.map(p => `<div class="alert bad">${esc(p.id)} (${esc(p.inv)} ${esc(p.ch)}) ต่ำกว่าค่าเฉลี่ยเกิน 15% ติดกัน ${p.maxRun} วัน ล่าสุด ${thd(p.alert)} — ควรเช็กเงา/สิ่งสกปรก/แจ้ง BlueRing</div>`).join('') : '<div class="alert good">ไม่มีแผงที่ต่ำผิดปกติติดกัน 3 วันขึ้นไป</div>'}
-  <div class="card"><h2>ผลิตสะสมต่อแผง (kWh, ${pa.days} วัน)</h2>
-  ${bars({ labels: pa.panels.map(p => p.id.replace('Panel ', 'P')), series: [{ name: 'kWh', color: (v, i) => ['#f59e0b', '#fbbf24'][Math.floor(i / 2) % 2], values: pa.panels.map(p => p.total) }], fmt: v => nf(v, 0) })}
-  <div class="mute">สีสลับตามไมโครอินเวอร์เตอร์ (2 แผงต่อตัว)</div></div>
   <div class="card"><h2>เทียบค่าเฉลี่ยของวันเดียวกัน</h2>
-  <div class="tbl"><table><tr><th>แผง</th><th>อินเวอร์เตอร์</th><th>เฉลี่ย Wh/วัน</th><th>เบี่ยงเฉลี่ย</th><th>ต่ำสุด</th><th>วันต่ำ >15%</th></tr>
-  ${pa.panels.map(p => `<tr><td>${esc(p.id)}</td><td>${esc(p.inv.slice(-4))} ${esc(p.ch)}</td><td>${nf(p.avgWh)}</td><td class="${p.meanDev < -5 ? 'bad' : ''}">${sgn(p.meanDev, 1)}%</td><td>${sgn(p.minDev, 0)}%</td><td>${p.lowDays.length ? p.lowDays.map(d => thd(d.date)).join(', ') : '–'}</td></tr>`).join('')}
+  <div class="tbl"><table><tr><th>แผง</th><th>อินเวอร์เตอร์</th><th>รวม kWh (${pa.days} วัน)</th><th>เฉลี่ย Wh/วัน</th><th>เบี่ยงเฉลี่ย</th><th>ต่ำสุด</th><th>วันต่ำ >15%</th></tr>
+  ${pa.panels.map(p => `<tr><td>${esc(p.id)}</td><td>${esc(p.inv.slice(-4))} ${esc(p.ch)}</td><td>${nf(p.total, 1)}</td><td>${nf(p.avgWh)}</td><td class="${p.meanDev < -5 ? 'bad' : ''}">${sgn(p.meanDev, 1)}%</td><td>${sgn(p.minDev, 0)}%</td><td>${p.lowDays.length ? p.lowDays.map(d => thd(d.date)).join(', ') : '–'}</td></tr>`).join('')}
   </table></div><div class="mute">เทียบแต่ละแผงกับค่าเฉลี่ย 8 แผงของวันนั้น จึงตัดผลของวันเมฆมากออก · ไม่นับวันที่เฉลี่ยต่ำกว่า 100 Wh/แผง</div></div>
   <div class="card"><h2>ต่อไมโครอินเวอร์เตอร์</h2><div class="tbl"><table><tr><th>ตัว</th><th>รวม kWh</th><th>PV1</th><th>PV2</th></tr>
   ${invs.map(inv => { const ps = pa.panels.filter(p => p.inv === inv); return `<tr><td>${esc(inv)}</td><td>${nf(C.sum(ps.map(p => p.total)), 2)}</td>${ps.map(p => `<td>${nf(p.total, 2)}</td>`).join('')}</tr>`; }).join('')}
