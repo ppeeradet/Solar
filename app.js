@@ -1,12 +1,17 @@
 (() => {
 'use strict';
-const VERSION = '12';
+const VERSION = '13';
 const C = window.SolarCalc;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (n, d = 0) => Number.isFinite(n) ? n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–';
 const sgn = (n, d = 0) => Number.isFinite(n) ? (n > 0 ? '+' : n < 0 ? '−' : '') + nf(Math.abs(n), d) : '–';
 const cls = n => n >= 0 ? 'good' : 'bad';
+// ระบายสีช่อง: hg เขียว=ดี, hw เหลือง=กลาง/เฝ้าดู, hb แดง=ควรดู (สีเป็นตัวช่วยอ่าน ตัวเลขยังอยู่ครบ)
+const selfC = p => !Number.isFinite(p) ? '' : (p = Math.round(p)) >= 50 ? 'hg' : p >= 35 ? 'hw' : 'hb';   // % ใช้โซลาร์แทน: ≥50 / 35–49 / <35
+const qC = (v, lo, hi, goodHigh) => v >= hi ? (goodHigh ? 'hg' : 'hb') : v <= lo ? (goodHigh ? 'hb' : 'hg') : '';  // เทียบ P25/P75 ของช่วงที่เลือก
+const devC = d => d < -5 ? 'hb' : d < -2 ? 'hw' : '';
+const legend = items => `<details class="legend"><summary>สีหมายถึงอะไร</summary><div class="mute">${items.map(([k, t]) => `<div><span class="sw ${k}"></span>${t}</div>`).join('')}<div style="margin-top:6px">สีเป็นตัวช่วยอ่านเท่านั้น ตัวเลขในช่องคือค่าจริง</div></div></details>`;
 const MON = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const thd = s => s ? +s.slice(8, 10) + ' ' + MON[+s.slice(5, 7) - 1] : '–';
 const thm = s => s ? MON[+s.slice(5, 7) - 1] + ' ' + String(+s.slice(0, 4) + 543).slice(2) : '–';
@@ -179,7 +184,7 @@ pageFns.avg = () => {
   const full = g => S.avgKind === 'cycle' ? g.cycle.complete : g.n >= g.days;
   const rowsHtml = G.map((g, i) => {
     const p = G[i - 1], ch = p ? (g.solar / p.solar - 1) * 100 : NaN;
-    return `<tr class="${full(g) ? '' : 'partial'}"><td>${lab(g)}${full(g) ? '' : ` <span class="tag">${g.n}/${g.days}</span>`}${rng(g)}</td><td>${nf(g.solar, 2)}${Number.isFinite(ch) ? ` <span class="mute ${cls(ch)}">${sgn(ch)}%</span>` : ''}</td><td>${nf(g.home, 1)}</td><td>${nf(g.imp, 1)}</td><td>${nf(g.selfPct, 0)}%</td>${ZE ? '' : `<td>${nf(g.yieldKwp, 2)}</td>`}<td>${nf(g.saving, 1)}</td><td class="${cls(g.net)}">${sgn(g.net, 1)}</td></tr>`;
+    return `<tr class="${full(g) ? '' : 'partial'}"><td>${lab(g)}${full(g) ? '' : ` <span class="tag">${g.n}/${g.days}</span>`}${rng(g)}</td><td>${nf(g.solar, 2)}${Number.isFinite(ch) ? ` <span class="mute ${cls(ch)}">${sgn(ch)}%</span>` : ''}</td><td>${nf(g.home, 1)}</td><td>${nf(g.imp, 1)}</td><td class="${selfC(g.selfPct)}">${nf(g.selfPct, 0)}%</td>${ZE ? '' : `<td>${nf(g.yieldKwp, 2)}</td>`}<td>${nf(g.saving, 1)}</td><td class="${cls(g.net)}">${sgn(g.net, 1)}</td></tr>`;
   }).join('');
   const cycTbl = S.avgKind === 'cycle' ? `<div class="card"><h2>รายรอบบิล (ตามค่าไฟขั้นบันไดจริง)</h2><div class="tbl"><table>
     <tr><th>รอบ</th><th>ไม่มีโซลาร์</th><th>บิลจริง</th><th>ประหยัด</th>${ZE ? '' : '<th>ขายไฟ</th>'}<th>ค่าบริการ</th><th>สุทธิ</th><th>บาท/kWh</th></tr>
@@ -201,6 +206,7 @@ pageFns.avg = () => {
   ${actCardHtml}
   <div class="card"><h2>ค่าเฉลี่ยต่อวัน</h2>
     <div class="tbl"><table><tr><th>ช่วง</th><th>ผลิต</th><th>ใช้ไฟ</th><th>ซื้อ</th><th>จากโซลาร์</th>${ZE ? '' : '<th>kWh/kWp</th>'}<th>ประหยัด ฿</th><th>สุทธิ ฿</th></tr>${rowsHtml}</table></div>
+    ${legend([['hg', 'จากโซลาร์ 50% ขึ้นไป: โซลาร์ช่วยครึ่งหนึ่งหรือมากกว่า'], ['hw', 'จากโซลาร์ 35–49%'], ['hb', 'จากโซลาร์ต่ำกว่า 35%: ซื้อไฟจาก PEA เป็นหลัก']])}
     <div class="mute">kWh/วัน · บาท/วัน · "จากโซลาร์" = (ใช้ไฟ − ซื้อ) ÷ ใช้ไฟ คิดจากผลรวม ไม่ใช่เฉลี่ยของ % · % ข้างค่าผลิต = เทียบช่วงก่อนหน้า (ช่วงที่ไม่ครบเทียบตรงไม่ได้)</div>
   </div>
   ${cycTbl}`;
@@ -210,13 +216,16 @@ pageFns.daily = () => {
   const n = S.dayRange, v = n ? M.vals.slice(-n) : M.vals;
   const be = M.cur.breakEvenSolarPerDay, st = C.stats(v, be);
   const ma = v.map((_, i) => { const w = v.slice(Math.max(0, i - 6), i + 1); return C.mean(w.map(x => x.solar)); });
+  const iq = [C.quant(v.map(x => x.imp), .25), C.quant(v.map(x => x.imp), .75)];
   return `<div class="seg">${[[30, '30 วัน'], [90, '90 วัน'], [0, 'ทั้งหมด']].map(([k, t]) => `<button class="chip" data-range="${k}" aria-pressed="${S.dayRange === k}">${t}</button>`).join('')}</div>
   <div class="card"><h2>การกระจาย (kWh/วัน)</h2>
     <div class="kpis"><div class="kpi"><span>เฉลี่ย</span><b>${nf(st.mean, 2)}</b></div><div class="kpi"><span>มัธยฐาน</span><b>${nf(st.median, 2)}</b></div><div class="kpi"><span>P25 – P75</span><b>${nf(st.p25, 1)}–${nf(st.p75, 1)}</b></div><div class="kpi"><span>ถึงจุดคุ้มทุน</span><b>${st.daysAtBE ?? '–'}/${st.n}</b><span>วัน</span></div></div>
     <div class="row" style="margin-top:10px"><div class="mute">ดีสุด ${thdy(st.best.date)}: <b>${nf(st.best.solar, 2)}</b> kWh</div><div class="mute">แย่สุด ${thdy(st.worst.date)}: <b>${nf(st.worst.solar, 2)}</b> kWh</div></div>
   </div>
   <div class="card"><h2>รายวัน</h2><div class="tbl"><table><tr><th>วัน</th><th>ผลิต</th><th>เฉลี่ย 7 วัน</th><th>ใช้</th><th>ซื้อ</th><th>จากโซลาร์</th><th>สุทธิ ฿</th></tr>
-  ${v.map((x, i) => ({ x, m: ma[i] })).reverse().map(({ x, m }) => `<tr><td>${thd(x.date)}</td><td>${nf(x.solar, 2)}</td><td>${nf(m, 2)}</td><td>${nf(x.home, 2)}</td><td>${nf(x.imp, 2)}</td><td>${nf((x.home - x.imp) / x.home * 100, 0)}%</td><td class="${cls(x.net)}">${sgn(x.net, 1)}</td></tr>`).join('')}</table></div></div>`;
+  ${v.map((x, i) => ({ x, m: ma[i] })).reverse().map(({ x, m }) => `<tr><td>${thd(x.date)}</td><td class="${qC(x.solar, st.p25, st.p75, true)}">${nf(x.solar, 2)}</td><td>${nf(m, 2)}</td><td>${nf(x.home, 2)}</td><td class="${qC(x.imp, iq[0], iq[1], false)}">${nf(x.imp, 2)}</td><td class="${selfC((x.home - x.imp) / x.home * 100)}">${nf((x.home - x.imp) / x.home * 100, 0)}%</td><td class="${cls(x.net)}">${sgn(x.net, 1)}</td></tr>`).join('')}</table></div>
+  ${legend([['hg', 'ผลิต: กลุ่มสูงสุด 25% ของช่วงที่เลือก (≥ P75) · ซื้อ: กลุ่มต่ำสุด 25% (ซื้อน้อย = ดี) · จากโซลาร์ ≥ 50%'], ['hw', 'จากโซลาร์ 35–49%'], ['hb', 'ผลิต: กลุ่มต่ำสุด 25% (≤ P25) · ซื้อ: กลุ่มสูงสุด 25% · จากโซลาร์ < 35%']])}
+  <div class="mute">ผลิต/ซื้อ เทียบกับวันอื่นในช่วงที่เลือก (30/90 วัน/ทั้งหมด) สีจึงเปลี่ยนตามปุ่มด้านบน · ช่วง Zero Export ยอดผลิตถูกจำกัดตามโหลดบ้าน ผลิตต่ำ (สีแดง) ไม่ได้แปลว่าแผงมีปัญหา</div></div>`;
 };
 
 pageFns.panels = () => {
@@ -226,8 +235,8 @@ pageFns.panels = () => {
   return `${zeBanner()}${alerts.length ? alerts.map(p => `<div class="alert bad">${esc(p.id)} (${esc(p.inv)} ${esc(p.ch)}) ต่ำกว่าค่าเฉลี่ยเกิน 15% ติดกัน ${p.maxRun} วัน ล่าสุด ${thd(p.alert)} — ควรเช็กเงา/สิ่งสกปรก/แจ้ง BlueRing</div>`).join('') : '<div class="alert good">ไม่มีแผงที่ต่ำผิดปกติติดกัน 3 วันขึ้นไป</div>'}
   <div class="card"><h2>เทียบค่าเฉลี่ยของวันเดียวกัน</h2>
   <div class="tbl"><table><tr><th>แผง</th><th>อินเวอร์เตอร์</th><th>รวม kWh (${pa.days} วัน)</th><th>เฉลี่ย Wh/วัน</th><th>เบี่ยงเฉลี่ย</th><th>ต่ำสุด</th><th>วันต่ำ >15%</th></tr>
-  ${pa.panels.map(p => `<tr><td>${esc(p.id)}</td><td>${esc(p.inv.slice(-4))} ${esc(p.ch)}</td><td>${nf(p.total, 1)}</td><td>${nf(p.avgWh)}</td><td class="${p.meanDev < -5 ? 'bad' : ''}">${sgn(p.meanDev, 1)}%</td><td>${sgn(p.minDev, 0)}%</td><td>${p.lowDays.length ? p.lowDays.map(d => thd(d.date)).join(', ') : '–'}</td></tr>`).join('')}
-  </table></div><div class="mute">เทียบแต่ละแผงกับค่าเฉลี่ย 8 แผงของวันนั้น จึงตัดผลของวันเมฆมากออก · ไม่นับวันที่เฉลี่ยต่ำกว่า 100 Wh/แผง</div></div>
+  ${pa.panels.map(p => `<tr><td>${esc(p.id)}</td><td>${esc(p.inv.slice(-4))} ${esc(p.ch)}</td><td>${nf(p.total, 1)}</td><td>${nf(p.avgWh)}</td><td class="${devC(p.meanDev)}">${sgn(p.meanDev, 1)}%</td><td class="${p.minDev < -15 ? 'hb' : p.minDev < -10 ? 'hw' : ''}">${sgn(p.minDev, 0)}%</td><td>${p.lowDays.length ? p.lowDays.map(d => thd(d.date)).join(', ') : '–'}</td></tr>`).join('')}
+  </table></div>${legend([['hw', 'เบี่ยงเฉลี่ย −2 ถึง −5%: ต่ำกว่าเพื่อนเล็กน้อย (เฝ้าดู)'], ['hb', 'เบี่ยงเฉลี่ยต่ำกว่า −5% · ต่ำสุดต่ำกว่า −15% (เกณฑ์เดียวกับแจ้งเตือนแผงผิดปกติ)']])}<div class="mute">เทียบแต่ละแผงกับค่าเฉลี่ย 8 แผงของวันนั้น จึงตัดผลของวันเมฆมากออก · ไม่นับวันที่เฉลี่ยต่ำกว่า 100 Wh/แผง</div></div>
   <div class="card"><h2>ต่อไมโครอินเวอร์เตอร์</h2><div class="tbl"><table><tr><th>ตัว</th><th>รวม kWh</th><th>PV1</th><th>PV2</th></tr>
   ${invs.map(inv => { const ps = pa.panels.filter(p => p.inv === inv); return `<tr><td>${esc(inv)}</td><td>${nf(C.sum(ps.map(p => p.total)), 2)}</td>${ps.map(p => `<td>${nf(p.total, 2)}</td>`).join('')}</tr>`; }).join('')}
   </table></div></div>`;

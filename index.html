@@ -41,6 +41,8 @@ input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-ra
 .mid{font-size:20px;font-weight:700}
 .mute{color:var(--mute);font-size:13px}
 .good{color:var(--good)}.bad{color:var(--bad)}
+td.hg{background:var(--goodbg);color:var(--good);font-weight:600}td.hw{background:var(--warnbg);color:var(--warn);font-weight:600}td.hb{background:var(--badbg);color:var(--bad);font-weight:600}
+.legend{margin:8px 0;font-size:13px}.legend summary{cursor:pointer;color:var(--mute)}.legend>div{margin-top:6px}.legend .sw{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:8px;vertical-align:-2px}.sw.hg{background:var(--goodbg);border:1px solid var(--good)}.sw.hw{background:var(--warnbg);border:1px solid var(--warn)}.sw.hb{background:var(--badbg);border:1px solid var(--bad)}
 .tag{display:inline-block;font-size:12px;border-radius:99px;padding:1px 8px;background:var(--bg);border:1px solid var(--line);color:var(--mute);vertical-align:middle}
 .tag.warn{background:var(--warnbg);color:var(--warn);border-color:transparent}.tag.bad{background:var(--badbg);color:var(--bad);border-color:transparent}.tag.good{background:var(--goodbg);color:var(--good);border-color:transparent}
 .kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
@@ -74,7 +76,7 @@ details summary{cursor:pointer;color:var(--mute);font-size:13px;margin-top:8px}
 <header><nav id="nav"></nav></header>
 <main id="app"><div class="card">กำลังโหลด…</div></main>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="calc.js?v=12"></script>
-<script src="app.js?v=12"></script>
+<script src="calc.js?v=13"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
