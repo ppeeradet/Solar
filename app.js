@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '9';
+const VERSION = '10';
 const C = window.SolarCalc;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,7 +19,8 @@ const store = {
 const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 3500); };
 document.documentElement.dataset.theme = store.get('theme') || 'auto';
 
-const PAGES = [['home', 'ความคุ้มค่า'], ['avg', 'สรุปรายช่วง'], ['daily', 'รายวัน'], ['panels', 'แผง'], ['events', 'ก่อน/หลัง'], ['whatif', 'ฉากทัศน์'], ['bills', 'บิล PEA'], ['quality', 'ข้อมูล'], ['settings', '⚙︎']];
+const PAGES = [['home', 'ความคุ้มค่า'], ['avg', 'สรุปรายช่วง'], ['daily', 'รายวัน'], ['bills', 'บิล PEA'], ['panels', 'แผง'], ['events', 'ก่อน/หลัง'], ['whatif', 'ฉากทัศน์'], ['quality', 'ข้อมูล'], ['settings', '⚙︎']];
+const MAIN = ['home', 'avg', 'daily', 'bills']; // ที่เหลือซ่อนไว้ใต้ปุ่ม "เพิ่มเติม"
 const S = { page: store.get('page') || 'home', cfg: store.get('cfg') || { url: '', key: '' }, raw: store.get('cache'), avgKind: store.get('avgKind') || 'cycle', dayRange: 30, wi: store.get('whatif') || null };
 
 // ---------- ข้อมูล ----------
@@ -204,10 +205,9 @@ pageFns.home = () => {
     <div class="bar" title="ผลตอบแทนเทียบค่าบริการ"><i style="width:${pct}%;background:${c.net >= 0 ? 'var(--exp)' : 'var(--sun)'}"></i></div>
     <div class="mute">ได้คืน ${nf(pct)}% ของค่าบริการ · สะสมถึงวันนี้ ≈ ${nf(sofar)} บาท</div>
     <div class="kpis" style="margin-top:12px">
-      <div class="kpi"><span>ค่าไฟถ้าไม่มีโซลาร์</span><b>${nf(c.noSolar.total)}</b><span>${nf(c.noSolar.units)} หน่วย</span></div>
-      <div class="kpi"><span>ค่าไฟ${c.complete ? '' : 'คาด'}จริง</span><b>${nf(c.actual.total)}</b><span>${nf(c.actual.units)} หน่วย</span></div>
-      <div class="kpi"><span>ประหยัดค่าไฟ</span><b class="good">${nf(c.saving)}</b><span>≈ ${nf(c.effRate, 2)} บาท/kWh</span></div>
-      <div class="kpi"><span>ขายไฟคืน</span><b>${nf(c.income)}</b><span>${nf(c.proj.exp)} kWh × ${nf(c.expRate, 2)}</span></div>
+      <div class="kpi"><span>ประหยัดค่าไฟ</span><b class="good">${nf(c.saving)}</b><span>เทียบกับไม่มีโซลาร์</span></div>
+      <div class="kpi"><span>ได้ต่อหน่วยโซลาร์ที่ใช้</span><b>${nf(c.effRate, 2)}</b><span>บาท/kWh</span></div>
+      ${zeroExport() ? '' : `<div class="kpi"><span>ขายไฟคืน</span><b>${nf(c.income)}</b><span>${nf(c.proj.exp)} kWh × ${nf(c.expRate, 2)}</span></div>`}
     </div>
     ${noteFirstCycle(c)}
   </div>
@@ -237,15 +237,17 @@ const prevSum = c => C.summarize(M.vals.filter(v => v.cycle === c), {});
 pageFns.avg = () => {
   const kinds = [['cycle', 'รอบบิล'], ['month', 'เดือน'], ['week', 'สัปดาห์']];
   const G = C.groupBy(M.vals, S.avgKind);
+  const rng = g => S.avgKind === 'cycle' ? `<div class="mute" style="font-size:12px">${thd(g.cycle.start)}–${thd(g.cycle.end)}</div>` : '';
+  const ZE = zeroExport();
   const lab = g => S.avgKind === 'cycle' ? 'บิล ' + thm(g.label + '-01') : S.avgKind === 'month' ? thm(g.key + '-01') : thd(g.key);
   const full = g => S.avgKind === 'cycle' ? g.cycle.complete : g.n >= g.days;
   const rowsHtml = G.map((g, i) => {
     const p = G[i - 1], ch = p ? (g.solar / p.solar - 1) * 100 : NaN;
-    return `<tr class="${full(g) ? '' : 'partial'}"><td>${lab(g)}${full(g) ? '' : ` <span class="tag">${g.n}/${g.days}</span>`}</td><td>${nf(g.solar, 2)}${Number.isFinite(ch) ? ` <span class="mute ${cls(ch)}">${sgn(ch)}%</span>` : ''}</td><td>${nf(g.home, 1)}</td><td>${nf(g.imp, 1)}</td><td>${nf(g.selfPct, 0)}%</td><td>${nf(g.yieldKwp, 2)}</td><td>${nf(g.saving, 1)}</td><td class="${cls(g.net)}">${sgn(g.net, 1)}</td></tr>`;
+    return `<tr class="${full(g) ? '' : 'partial'}"><td>${lab(g)}${full(g) ? '' : ` <span class="tag">${g.n}/${g.days}</span>`}${rng(g)}</td><td>${nf(g.solar, 2)}${Number.isFinite(ch) ? ` <span class="mute ${cls(ch)}">${sgn(ch)}%</span>` : ''}</td><td>${nf(g.home, 1)}</td><td>${nf(g.imp, 1)}</td><td>${nf(g.selfPct, 0)}%</td>${ZE ? '' : `<td>${nf(g.yieldKwp, 2)}</td>`}<td>${nf(g.saving, 1)}</td><td class="${cls(g.net)}">${sgn(g.net, 1)}</td></tr>`;
   }).join('');
   const cycTbl = S.avgKind === 'cycle' ? `<div class="card"><h2>รายรอบบิล (ตามค่าไฟขั้นบันไดจริง)</h2><div class="tbl"><table>
-    <tr><th>รอบ</th><th>ไม่มีโซลาร์</th><th>บิลจริง</th><th>ประหยัด</th><th>ขายไฟ</th><th>ค่าบริการ</th><th>สุทธิ</th><th>บาท/kWh</th></tr>
-    ${M.cyc.map(c => `<tr class="${c.complete ? '' : 'partial'}"><td>บิล ${thm(c.label + '-01')}${c.complete ? '' : ' <span class="tag">คาด</span>'}</td><td>${nf(c.noSolar.total)}</td><td>${nf(c.actual.total)}</td><td>${nf(c.saving)}</td><td>${nf(c.income)}</td><td>${nf(c.fee)}</td><td class="${cls(c.net)}">${sgn(c.net)}</td><td>${nf(c.effRate, 2)}</td></tr>`).join('')}
+    <tr><th>รอบ</th><th>ไม่มีโซลาร์</th><th>บิลจริง</th><th>ประหยัด</th>${ZE ? '' : '<th>ขายไฟ</th>'}<th>ค่าบริการ</th><th>สุทธิ</th><th>บาท/kWh</th></tr>
+    ${M.cyc.map(c => `<tr class="${c.complete ? '' : 'partial'}"><td>บิล ${thm(c.label + '-01')}${c.complete ? '' : ' <span class="tag">คาด</span>'}<div class="mute" style="font-size:12px">${thd(c.start)}–${thd(c.end)}</div></td><td>${nf(c.noSolar.total)}</td><td>${nf(c.actual.total)}</td><td>${nf(c.saving)}</td>${ZE ? '' : `<td>${nf(c.income)}</td>`}<td>${nf(c.fee)}</td><td class="${cls(c.net)}">${sgn(c.net)}</td><td>${nf(c.effRate, 2)}</td></tr>`).join('')}
     </table></div><div class="mute">รอบที่ยังไม่ครบ/รอบเริ่มระบบ ขยายจากค่าเฉลี่ยรายวันเป็นทั้งรอบ</div></div>` : '';
   const bc = S.avgKind === 'cycle' ? C.billCheck(S.raw, M.rows) : [];
   const pea = g => { const b = bc.find(x => x.month === g.label); if (!b || b.amount == null) return '–'; const tg = { real: '', estimated: ' <span class="tag warn">ประเมิน</span>', faulty: ' <span class="tag bad">มิเตอร์เสีย</span>' }[b.type] || ''; return nf(b.amount, 2) + tg; };
@@ -253,7 +255,7 @@ pageFns.avg = () => {
   const actRows = G.map((g, i) => {
     const k = costOf(g), p = G[i - 1], pk = p ? costOf(p) : null, ch = pk && full(g) && full(p) && pk.a ? (k.a / pk.a - 1) * 100 : NaN;
     const pl = S.avgKind === 'cycle' && pea(g) !== '–' ? `<div class="mute" style="font-size:12px">บิล PEA ${pea(g).replace(' <span class="tag', '<br><span class="tag')}</div>` : '';
-    return `<tr class="${full(g) ? '' : 'partial'}"><td>${lab(g)}${full(g) ? '' : ` <span class="tag">${g.n}/${g.days}</span>`}${pl}</td><td>${nf(k.a, 2)}${Number.isFinite(ch) ? `<div class="mute ${cls(-ch)}" style="font-size:12px">${sgn(ch, 0)}%</div>` : ''}</td><td>${nf(k.n, 2)}</td><td class="good">${nf(k.n - k.a, 2)}</td></tr><tr class="${full(g) ? '' : 'partial'}"><td colspan="4" class="mute" style="font-size:12px;text-align:left;padding-top:0;white-space:normal;max-width:0">ผลิต <b>${nf(g.solarT, 1)}</b> · ใช้ไฟ <b>${nf(g.homeT, 1)}</b> · ซื้อ <b>${nf(g.impT, 1)}</b> kWh · ใช้โซลาร์แทน <b>${nf(g.selfPct, 0)}%</b></td></tr>`;
+    return `<tr class="${full(g) ? '' : 'partial'}"><td>${lab(g)}${full(g) ? '' : ` <span class="tag">${g.n}/${g.days}</span>`}${rng(g)}${pl}</td><td>${nf(k.a, 2)}${Number.isFinite(ch) ? `<div class="mute ${cls(-ch)}" style="font-size:12px">${sgn(ch, 0)}%</div>` : ''}</td><td>${nf(k.n, 2)}</td><td class="good">${nf(k.n - k.a, 2)}</td></tr><tr class="${full(g) ? '' : 'partial'}"><td colspan="4" class="mute" style="font-size:12px;text-align:left;padding-top:0;white-space:normal;max-width:0">ผลิต <b>${nf(g.solarT, 1)}</b> · ใช้ไฟ <b>${nf(g.homeT, 1)}</b> · ซื้อ <b>${nf(g.impT, 1)}</b> kWh · ใช้โซลาร์แทน <b>${nf(g.selfPct, 0)}%</b></td></tr>`;
   }).join('');
   const actCard = `<div class="card"><h2>ค่าไฟตามจริง รวมทั้งช่วง (บาท)</h2>
     <div class="tbl"><table style="font-size:14px"><tr><th>ช่วง</th><th>มีโซลาร์</th><th>ไม่มีโซลาร์</th><th>ประหยัด</th></tr>${actRows}</table></div>
@@ -263,7 +265,7 @@ pageFns.avg = () => {
   return `<div class="seg">${kinds.map(([k, n]) => `<button class="chip" data-avg="${k}" aria-pressed="${S.avgKind === k}">${n}</button>`).join('')}</div>
   ${actCardHtml}
   <div class="card"><h2>ค่าเฉลี่ยต่อวัน</h2>
-    <div class="tbl"><table><tr><th>ช่วง</th><th>ผลิต</th><th>ใช้ไฟ</th><th>ซื้อ</th><th>จากโซลาร์</th><th>kWh/kWp</th><th>ประหยัด ฿</th><th>สุทธิ ฿</th></tr>${rowsHtml}</table></div>
+    <div class="tbl"><table><tr><th>ช่วง</th><th>ผลิต</th><th>ใช้ไฟ</th><th>ซื้อ</th><th>จากโซลาร์</th>${ZE ? '' : '<th>kWh/kWp</th>'}<th>ประหยัด ฿</th><th>สุทธิ ฿</th></tr>${rowsHtml}</table></div>
     <div class="mute">kWh/วัน · บาท/วัน · "จากโซลาร์" = (ใช้ไฟ − ซื้อ) ÷ ใช้ไฟ คิดจากผลรวม ไม่ใช่เฉลี่ยของ % · % ข้างค่าผลิต = เทียบช่วงก่อนหน้า (ช่วงที่ไม่ครบเทียบตรงไม่ได้)</div>
   </div>
   <div class="card"><h2>สุทธิต่อวัน (บาท)</h2>${bars({ labels: G.map(lab), series: [{ name: 'สุทธิ', color: v => v >= 0 ? 'var(--exp)' : 'var(--bad)', values: G.map(g => g.net) }], signed: true })}</div>
@@ -311,7 +313,7 @@ pageFns.events = () => {
     return `<div class="card"><h2>${esc(NAMES[e.key] || e.key)}: ${esc(e.from)} → ${esc(e.to)} <span class="tag">${thdy(e.date)}</span></h2>
     ${!ba.sameSeason ? '<div class="alert">ช่วงก่อนกับหลังอยู่คนละฤดู ผลต่างส่วนหนึ่งมาจากแดด ไม่ใช่การเปลี่ยนระบบ</div>' : ''}
     <div class="tbl"><table><tr><th>30 วัน</th><th>ก่อน</th><th>หลัง</th></tr>
-    ${line('ผลิต kWh/วัน', r => r.solar, 2)}${line('kWh/kWp/วัน', r => r.yieldKwp, 2)}${line('ใช้ไฟ kWh/วัน', r => r.home, 1)}${line('ซื้อไฟ kWh/วัน', r => r.imp, 1)}${line('ขายไฟ kWh/วัน', r => r.exp, 1)}${line('สุทธิ บาท/วัน', r => r.net, 1)}</table></div></div>`;
+    ${line('ผลิต kWh/วัน', r => r.solar, 2)}${zeroExport() ? '' : line('kWh/kWp/วัน', r => r.yieldKwp, 2)}${line('ใช้ไฟ kWh/วัน', r => r.home, 1)}${line('ซื้อไฟ kWh/วัน', r => r.imp, 1)}${zeroExport() ? '' : line('ขายไฟ kWh/วัน', r => r.exp, 1)}${line('สุทธิ บาท/วัน', r => r.net, 1)}</table></div></div>`;
   }).join('') : '<div class="card"><h2>ยังไม่มีการเปลี่ยนระบบ</h2><div class="mute">เมื่อได้อนุมัติขายไฟ ติดแบต หรืออัปเกรด ให้เพิ่มแถวใน Config_History (key, effective_from, value) แล้วหน้านี้จะเทียบ 30 วันก่อน/หลังให้อัตโนมัติ</div></div>';
   // เทียบกับบิลก่อนติดโซลาร์
   const base = (S.raw.bills || []).filter(b => b.type === 'real' && b.amount != null && b.read < String(C.configAt(S.raw.config, 'solar_start', '9999-12-31', '9999')));
@@ -398,7 +400,9 @@ function setupProblem() {
   return miss.length ? `ไม่พบข้อมูลในแท็บ ${miss.join(', ')} — ตรวจว่ามีข้อมูล และว่า Apps Script เป็นโค้ดเวอร์ชันล่าสุด (Deploy > Manage deployments > Edit > New version)` : '';
 }
 function render() {
-  $('#nav').innerHTML = PAGES.map(([k, n]) => `<button class="chip" data-page="${k}" aria-pressed="${S.page === k}">${n}</button>`).join('');
+  const moreActive = !MAIN.includes(S.page), moreOpen = moreActive || S.more;
+  const chip = ([k, n]) => `<button class="chip" data-page="${k}" aria-pressed="${S.page === k}">${n}</button>`;
+  $('#nav').innerHTML = `<div class="navrow">${PAGES.filter(p => MAIN.includes(p[0])).map(chip).join('')}<button class="chip" data-more="1" aria-pressed="${moreActive}" aria-expanded="${moreOpen}">เพิ่มเติม ${moreOpen ? '▴' : '▾'}</button></div>${moreOpen ? `<div class="navrow">${PAGES.filter(p => !MAIN.includes(p[0])).map(chip).join('')}</div>` : ''}`;
   let html;
   if (S.page === 'settings') html = pageFns.settings();
   else if (!S.cfg.url || !S.cfg.key) { S.page = 'settings'; return render(); }
@@ -412,7 +416,8 @@ function render() {
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.page) { S.page = b.dataset.page; store.set('page', S.page); render(); scrollTo(0, 0); b.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+  if (b.dataset.more) { S.more = !S.more && MAIN.includes(S.page); render(); }
+  else if (b.dataset.page) { S.page = b.dataset.page; if (MAIN.includes(S.page)) S.more = false; store.set('page', S.page); render(); scrollTo(0, 0); }
   else if (b.dataset.avg) { S.avgKind = b.dataset.avg; store.set('avgKind', S.avgKind); render(); }
   else if (b.dataset.range) { S.dayRange = +b.dataset.range; render(); }
   else if (b.dataset.theme) { store.set('theme', b.dataset.theme); document.documentElement.dataset.theme = b.dataset.theme; render(); }
