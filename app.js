@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '11';
+const VERSION = '12';
 const C = window.SolarCalc;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -20,7 +20,7 @@ const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('
 document.documentElement.dataset.theme = store.get('theme') || 'auto';
 
 const PAGES = [['home', 'ความคุ้มค่า'], ['avg', 'สรุปรายช่วง'], ['daily', 'รายวัน'], ['bills', 'บิล PEA'], ['panels', 'แผง'], ['events', 'ก่อน/หลัง'], ['whatif', 'ฉากทัศน์'], ['quality', 'ข้อมูล'], ['settings', '⚙︎']];
-const MAIN = ['home', 'avg', 'daily', 'bills']; // ที่เหลือซ่อนไว้ใต้ปุ่ม "เพิ่มเติม"
+const MAIN = ['home', 'avg', 'daily', 'bills']; // แถวบนของเมนู ที่เหลืออยู่แถวล่าง
 const S = { page: store.get('page') || 'home', cfg: store.get('cfg') || { url: '', key: '' }, raw: store.get('cache'), avgKind: store.get('avgKind') || 'cycle', dayRange: 30, wi: store.get('whatif') || null };
 
 // ---------- ข้อมูล ----------
@@ -329,9 +329,8 @@ function setupProblem() {
   return miss.length ? `ไม่พบข้อมูลในแท็บ ${miss.join(', ')} — ตรวจว่ามีข้อมูล และว่า Apps Script เป็นโค้ดเวอร์ชันล่าสุด (Deploy > Manage deployments > Edit > New version)` : '';
 }
 function render() {
-  const moreActive = !MAIN.includes(S.page), moreOpen = moreActive || S.more;
   const chip = ([k, n]) => `<button class="chip" data-page="${k}" aria-pressed="${S.page === k}">${n}</button>`;
-  $('#nav').innerHTML = `<div class="navrow">${PAGES.filter(p => MAIN.includes(p[0])).map(chip).join('')}<button class="chip" data-more="1" aria-pressed="${moreActive}" aria-expanded="${moreOpen}">เพิ่มเติม ${moreOpen ? '▴' : '▾'}</button></div>${moreOpen ? `<div class="navrow">${PAGES.filter(p => !MAIN.includes(p[0])).map(chip).join('')}</div>` : ''}`;
+  $('#nav').innerHTML = `<div class="navrow">${PAGES.filter(p => MAIN.includes(p[0])).map(chip).join('')}</div><div class="navrow">${PAGES.filter(p => !MAIN.includes(p[0])).map(chip).join('')}</div>`;
   let html;
   if (S.page === 'settings') html = pageFns.settings();
   else if (!S.cfg.url || !S.cfg.key) { S.page = 'settings'; return render(); }
@@ -345,8 +344,7 @@ function render() {
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.more) { S.more = !S.more && MAIN.includes(S.page); render(); }
-  else if (b.dataset.page) { S.page = b.dataset.page; if (MAIN.includes(S.page)) S.more = false; store.set('page', S.page); render(); scrollTo(0, 0); }
+  if (b.dataset.page) { S.page = b.dataset.page; store.set('page', S.page); render(); scrollTo(0, 0); }
   else if (b.dataset.avg) { S.avgKind = b.dataset.avg; store.set('avgKind', S.avgKind); render(); }
   else if (b.dataset.range) { S.dayRange = +b.dataset.range; render(); }
   else if (b.dataset.theme) { store.set('theme', b.dataset.theme); document.documentElement.dataset.theme = b.dataset.theme; render(); }
