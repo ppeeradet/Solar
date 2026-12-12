@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '2';
+const VERSION = '3';
 const C = window.SolarCalc;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -117,6 +117,35 @@ function noteFirstCycle(c) {
   return ss > c.start && ss <= c.end ? `<div class="alert">รอบนี้เริ่มติดโซลาร์ ${thd(ss)} มีข้อมูลแค่ ${c.n} วัน ตัวเลขทั้งรอบขยายจากค่าเฉลี่ย ${c.n} วันนั้น</div>` : '';
 }
 
+function statusCard(c) {
+  const q = M.q, pa = C.panelAnalysis(M.rows, S.raw.panels || []);
+  const alerts = (pa.panels || []).filter(p => p.alert).length;
+  const lastBill = (S.raw.bills || []).filter(b => b.type === 'real').slice(-1)[0];
+  const items = [
+    [q.lag <= 1 ? 'ok' : 'bad', 'ข้อมูลล่าสุด', `${thdy(q.last)} ${q.lag <= 1 ? '(ปกติ)' : '(ช้า ' + (q.lag - 1) + ' วัน)'}`],
+    [q.missing.length ? 'bad' : 'ok', 'วันที่ขาด', q.missing.length ? q.missing.length + ' วัน' : 'ไม่มี'],
+    [q.issues.length ? 'warn' : 'ok', 'วันที่ตัวเลขไม่สอดคล้อง', q.issues.length ? q.issues.length + ' วัน' : 'ไม่มี'],
+    [alerts ? 'bad' : 'ok', 'แผงผิดปกติ', alerts ? alerts + ' แผง' : 'ไม่มี'],
+    [c.ftStale ? 'warn' : 'ok', 'ค่า Ft', c.ftStale ? 'ควรอัปเดต' : 'เป็นปัจจุบัน'],
+    ['ok', 'รอบบิลนี้', `เก็บแล้ว ${c.n}/${c.days} วัน`],
+    ['ok', 'บิลจริงล่าสุดที่ใช้ตรวจ', lastBill ? 'บิล ' + thm(lastBill.month + '-01') : '–']
+  ];
+  const worst = items.some(i => i[0] === 'bad') ? 'bad' : items.some(i => i[0] === 'warn') ? 'warn' : 'ok';
+  return `<div class="card"><h2>สถานะข้อมูล <span class="tag">${worst === 'ok' ? 'ปกติ' : worst === 'warn' ? 'มีข้อควรตรวจ' : 'ต้องตรวจ'}</span></h2>
+    <div class="tbl"><table>${items.map(([k, n, v]) => `<tr><td>${n}</td><td class="${k === 'ok' ? 'good' : k === 'bad' ? 'bad' : ''}" style="text-align:right">${v}</td></tr>`).join('')}</table></div>
+    <div style="margin-top:8px"><button data-page="quality">ดูรายละเอียด</button></div></div>`;
+}
+function forecastCard(c) {
+  const a = c.actual, n = c.noSolar;
+  const row = (name, x, y) => `<tr><td>${name}</td><td>${nf(x, 2)}</td><td>${nf(y, 2)}</td></tr>`;
+  return `<div class="card"><h2>ค่าไฟ${c.complete ? '' : 'คาดการณ์'}รอบนี้ (คำนวณตามอัตราขั้นบันได)</h2>
+    <div class="big">${nf(a.total, 2)} บาท</div>
+    <div class="mute">${nf(a.units)} หน่วย${c.complete ? '' : ' (ขยายจากค่าเฉลี่ย ' + c.n + ' วัน เป็น ' + c.days + ' วัน)'} · เทียบไม่มีโซลาร์ ${nf(n.total, 2)} บาท (${nf(n.units)} หน่วย)</div>
+    <div class="tbl" style="margin-top:8px"><table><tr><th>รายการ</th><th>มีโซลาร์</th><th>ไม่มีโซลาร์</th></tr>
+    ${row('ค่าพลังงาน', a.energy, n.energy)}${row('ค่าบริการ', a.service, n.service)}${row('ค่า Ft', a.ft, n.ft)}${row('VAT', a.vat, n.vat)}
+    <tr><td><b>รวม</b></td><td><b>${nf(a.total, 2)}</b></td><td><b>${nf(n.total, 2)}</b></td></tr></table></div>
+    ${c.income ? `<div class="mute">หักรายได้ขายไฟ ${nf(c.income, 2)} บาท</div>` : ''}</div>`;
+}
 pageFns.home = () => {
   const c = M.cur, prev = M.cyc[M.cyc.length - 2];
   const be = c.breakEvenSolarPerDay, pct = Math.min(100, c.benefit / c.fee * 100);
@@ -125,6 +154,7 @@ pageFns.home = () => {
   const lag = M.q.lag;
   return `
   ${lag > 1 ? `<div class="alert bad">ข้อมูลล่าสุดคือ ${thd(M.q.last)} (ขาดไป ${lag - 1} วัน) — ตรวจ MacroDroid บน Redmi</div>` : ''}
+  ${statusCard(c)}
   ${c.ftStale ? '<div class="alert">ค่า Ft ของรอบนี้ยังไม่ได้อัปเดตใน Tariff_History — ใช้ค่าล่าสุดไปก่อน</div>' : ''}
   <div class="card">
     <h2>รอบบิล ${thd(c.start)} – ${thd(c.end)} ${cycleBadge(c)}</h2>
@@ -140,6 +170,7 @@ pageFns.home = () => {
     </div>
     ${noteFirstCycle(c)}
   </div>
+  ${forecastCard(c)}
   <div class="card">
     <h2>ต้องผลิตเท่าไรถึงคุ้ม</h2>
     ${be == null ? '<div class="alert bad">ต่อให้ใช้โซลาร์แทนไฟทั้งบ้าน ค่าไฟที่ลดได้ก็ยังไม่ถึงค่าบริการ</div>' : `
@@ -307,12 +338,18 @@ pageFns.settings = () => `<div class="card"><h2>เชื่อมต่อ</h2>
   ${S.raw ? `<div class="mute" style="margin-top:8px">ข้อมูลจากเซิร์ฟเวอร์เมื่อ ${esc(new Date(S.raw.generated).toLocaleString('th-TH'))}</div>` : ''}</div>`;
 
 // ---------- โครงหน้า ----------
+function setupProblem() {
+  const r = S.raw || {};
+  const miss = [['tariff', 'Tariff_History'], ['config', 'Config_History']].filter(([k]) => !(r[k] && r[k].length)).map(x => x[1]);
+  return miss.length ? `ไม่พบข้อมูลในแท็บ ${miss.join(', ')} — ตรวจว่ามีข้อมูล และว่า Apps Script เป็นโค้ดเวอร์ชันล่าสุด (Deploy > Manage deployments > Edit > New version)` : '';
+}
 function render() {
   $('#nav').innerHTML = PAGES.map(([k, n]) => `<button class="chip" data-page="${k}" aria-pressed="${S.page === k}">${n}</button>`).join('');
   let html;
   if (S.page === 'settings') html = pageFns.settings();
   else if (!S.cfg.url || !S.cfg.key) { S.page = 'settings'; return render(); }
   else if (!M) html = '<div class="card">ยังไม่มีข้อมูล — กดรีเฟรช</div>';
+  else if (setupProblem()) html = `<div class="alert bad">${setupProblem()}</div>`;
   else {
     try { html = pageFns[S.page](); } catch (e) { console.error(e); html = `<div class="alert bad">แสดงหน้านี้ไม่ได้: ${esc(e.message)}</div>`; }
   }

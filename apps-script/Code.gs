@@ -42,7 +42,7 @@ function rows_(ss, name, required) {
   var head = v[0].map(function (h) { return String(h).trim(); }), tz = ss.getSpreadsheetTimeZone();
   return v.slice(1).map(function (r) {
     var o = {};
-    head.forEach(function (h, i) { if (h) o[h] = r[i] instanceof Date ? Utilities.formatDate(r[i], tz, h === 'bill_month' ? 'yyyy-MM' : "yyyy-MM-dd'T'HH:mm:ssXXX") : r[i]; });
+    head.forEach(function (h, i) { if (h) o[h] = Object.prototype.toString.call(r[i]) === "[object Date]" ? Utilities.formatDate(r[i], tz, h === 'bill_month' ? 'yyyy-MM' : "yyyy-MM-dd'T'HH:mm:ssXXX") : r[i]; });
     return o;
   });
 }
