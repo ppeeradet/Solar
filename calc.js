@@ -146,6 +146,7 @@ function cycles(data, rows, today) {
     const proj = { appSavings: avg.appSavings * k, solar: avg.solar * k, home: avg.home * k, imp: avg.imp * k, exp: avg.exp * k, selfUsed: avg.selfUsed * k, bdis: avg.bdis * k };
     const t = tariffAt(data.tariff, c.start);
     const noSolar = bill(proj.home, t), actual = bill(proj.imp, t);
+    const toDate = { actual: bill(tot('imp'), t), noSolar: bill(tot('home'), t) }; // ค่าไฟตามจริงถึงวันล่าสุด ไม่ขยายค่าเฉลี่ย
     const saving = r2(noSolar.total - actual.total);
     const mid = c.rows[Math.floor(n / 2)].date;
     const expRate = Number(configAt(data.config, 'export_rate_thb_kwh', mid, 2.2));
@@ -156,7 +157,7 @@ function cycles(data, rows, today) {
     const cashNet = r2(benefit - cashFee);
     const effRate = proj.selfUsed + proj.bdis > 0 ? saving / (proj.selfUsed + proj.bdis) : 0; // บาทต่อ kWh โซลาร์ที่ใช้เอง
     const be = breakEven(proj.home, k, fee, t, avg.exp * expRate * k);
-    out.push({ ...c, n, expected, complete, missing: expected - n, avg, proj, tariff: t, noSolar, actual, saving, income, fee, cashFee, cashNet, benefit, net, effRate, expRate,
+    out.push({ ...c, n, expected, complete, missing: expected - n, avg, proj, toDate, tariff: t, noSolar, actual, saving, income, fee, cashFee, cashNet, benefit, net, effRate, expRate,
       breakEvenSolarPerDay: be, kwp: c.rows[n - 1].kwp, ftStale: t.ftFrom ? addMonths(t.ftFrom, 4, Number(t.ftFrom.slice(8))) <= c.start : true });
   }
   return out.sort((a, b) => a.start.localeCompare(b.start));
@@ -173,13 +174,28 @@ function breakEven(homeUnits, days, fee, t, income) {
 }
 
 // มูลค่ารายวัน = ใช้เอง × อัตรามีผลของรอบ + ขาย − ค่าบริการต่อวัน (ใช้กับสัปดาห์/เดือน/rolling)
+// ค่าไฟส่วนผันแปร (พลังงาน+Ft+VAT) ของหน่วยสะสม u ในรอบบิล — ไม่ปัดเศษ ใช้ปันรายวันตามขั้นบันไดสะสมของรอบ
+function varCost(u, t) {
+  let e = 0;
+  for (const tier of t.tiers) { const hi = tier.hi == null ? Infinity : tier.hi; e += Math.max(0, Math.min(u, hi) - (tier.lo - 1)) * tier.rate; }
+  return (e + u * t.ft) * (1 + t.vat);
+}
 function dailyValue(rows, cyc) {
-  const idx = {};
-  for (const c of cyc) for (const r of c.rows) idx[r.date] = c;
+  const idx = {}, cost = {};
+  for (const c of cyc) {
+    const t = c.tariff, sv = t.service * (1 + t.vat) / c.days; // ค่าบริการ+VAT ปันเท่ากันทุกวันของรอบ
+    let a = 0, h = 0;
+    for (const r of c.rows) {
+      idx[r.date] = c;
+      const a2 = a + r.imp, h2 = h + r.home;
+      cost[r.date] = { a: varCost(a2, t) - varCost(a, t) + sv, n: varCost(h2, t) - varCost(h, t) + sv };
+      a = a2; h = h2;
+    }
+  }
   return rows.map(r => {
     const c = idx[r.date];
     const saving = (r.selfUsed + r.bdis) * c.effRate, income = r.exp * c.expRate, fee = c.fee / c.days;
-    return { ...r, saving, income, fee, net: saving + income - fee, cycle: c };
+    return { ...r, saving, income, fee, net: saving + income - fee, costA: cost[r.date].a, costN: cost[r.date].n, cycle: c };
   });
 }
 
@@ -204,7 +220,8 @@ function summarize(rs, extra) {
   return { ...extra, n, solar: solar / n, home: home / n, imp: tot('imp') / n, exp: tot('exp') / n,
     selfPct: home ? (home - tot('imp')) / home * 100 : NaN, // ถ่วงน้ำหนักด้วยปริมาณจริง
     yieldKwp: mean(rs.map(r => r.solar / r.kwp)),
-    saving: tot('saving') / n, income: tot('income') / n, fee: tot('fee') / n, net: tot('net') / n };
+    saving: tot('saving') / n, income: tot('income') / n, fee: tot('fee') / n, net: tot('net') / n,
+    impT: tot('imp'), homeT: tot('home'), solarT: tot('solar'), cost: tot('costA') || 0, costNo: tot('costN') || 0 };
 }
 function rolling(vals, days) {
   if (!vals.length) return null;
@@ -318,6 +335,6 @@ function billCheck(data, rows) {
   });
 }
 
-const api = { r2, sum, mean, quant, D, S, addDays, diffDays, addMonths, configAt, configEvents, tariffAt, bill, marginalRate, cycleOf, prepare, cycles, breakEven, dailyValue, groupBy, summarize, rolling, stats, panelAnalysis, quality, forecast, cashFeeOf, beforeAfter, scenario, billCheck };
+const api = { r2, sum, mean, quant, D, S, addDays, diffDays, addMonths, configAt, configEvents, tariffAt, bill, marginalRate, cycleOf, prepare, cycles, breakEven, dailyValue, groupBy, summarize, rolling, stats, panelAnalysis, quality, forecast, cashFeeOf, varCost, beforeAfter, scenario, billCheck };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SolarCalc = api;
 })(this);
