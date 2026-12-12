@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '14';
+const VERSION = '15';
 const C = window.SolarCalc;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -11,6 +11,7 @@ const cls = n => n >= 0 ? 'good' : 'bad';
 const selfC = p => !Number.isFinite(p) ? '' : (p = Math.round(p)) >= 50 ? 'hg' : p >= 35 ? 'hw' : 'hb';   // % ใช้โซลาร์แทน: ≥50 / 35–49 / <35
 const qC = (v, lo, hi, goodHigh) => v >= hi ? (goodHigh ? 'hg' : 'hb') : v <= lo ? (goodHigh ? 'hb' : 'hg') : '';  // เทียบ P25/P75 ของช่วงที่เลือก
 const devC = d => d < -5 ? 'hb' : d < -2 ? 'hw' : '';
+const subRow = (n, html, partial) => `<tr class="${partial ? 'partial' : ''}"><td colspan="${n}" class="mute subr">${html}</td></tr>`;
 const legend = items => `<details class="legend"><summary>สีหมายถึงอะไร</summary><div class="mute">${items.map(([k, t]) => `<div><span class="sw ${k}"></span>${t}</div>`).join('')}<div style="margin-top:6px">สีเป็นตัวช่วยอ่านเท่านั้น ตัวเลขในช่องคือค่าจริง</div></div></details>`;
 const MON = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const thd = s => s ? +s.slice(8, 10) + ' ' + MON[+s.slice(5, 7) - 1] : '–';
@@ -184,11 +185,13 @@ pageFns.avg = () => {
   const full = g => S.avgKind === 'cycle' ? g.cycle.complete : g.n >= g.days;
   const rowsHtml = G.map((g, i) => {
     const p = G[i - 1], ch = p ? (g.solar / p.solar - 1) * 100 : NaN;
-    return `<tr class="${full(g) ? '' : 'partial'}"><td>${lab(g)}${full(g) ? '' : ` <span class="tag">${g.n}/${g.days}</span>`}${rng(g)}</td><td>${nf(g.solar, 2)}${Number.isFinite(ch) ? ` <span class="mute ${cls(ch)}">${sgn(ch)}%</span>` : ''}</td><td>${nf(g.home, 1)}</td><td>${nf(g.imp, 1)}</td><td class="${selfC(g.selfPct)}">${nf(g.selfPct, 0)}%</td>${ZE ? '' : `<td>${nf(g.yieldKwp, 2)}</td>`}<td>${nf(g.saving, 1)}</td><td class="${cls(g.net)}">${sgn(g.net, 1)}</td></tr>`;
+    return `<tr class="${full(g) ? '' : 'partial'}"><td>${lab(g)}${full(g) ? '' : ` <span class="tag">${g.n}/${g.days}</span>`}${rng(g)}</td><td class="${selfC(g.selfPct)}">${nf(g.selfPct, 0)}%</td><td>${nf(g.saving, 1)}</td><td class="${cls(g.net)}">${sgn(g.net, 1)}</td></tr>`
+      + subRow(4, `ผลิต <b>${nf(g.solar, 2)}</b>${Number.isFinite(ch) ? ` <span class="${cls(ch)}">${sgn(ch)}%</span>` : ''} · ใช้ไฟ <b>${nf(g.home, 1)}</b> · ซื้อ <b>${nf(g.imp, 1)}</b>${ZE ? '' : ` · kWh/kWp <b>${nf(g.yieldKwp, 2)}</b>`} <span style="white-space:nowrap">(kWh/วัน)</span>`, !full(g));
   }).join('');
-  const cycTbl = S.avgKind === 'cycle' ? `<div class="card"><h2>รายรอบบิล (ตามค่าไฟขั้นบันไดจริง)</h2><div class="tbl"><table>
-    <tr><th>รอบ</th><th>ไม่มีโซลาร์</th><th>บิลจริง</th><th>ประหยัด</th>${ZE ? '' : '<th>ขายไฟ</th>'}<th>ค่าบริการ</th><th>สุทธิ</th><th>บาท/kWh</th></tr>
-    ${M.cyc.map(c => `<tr class="${c.complete ? '' : 'partial'}"><td>บิล ${thm(c.label + '-01')}${c.complete ? '' : ' <span class="tag">คาด</span>'}<div class="mute" style="font-size:12px">${thd(c.start)}–${thd(c.end)}</div></td><td>${nf(c.noSolar.total)}</td><td>${nf(c.actual.total)}</td><td>${nf(c.saving)}</td>${ZE ? '' : `<td>${nf(c.income)}</td>`}<td>${nf(c.fee)}</td><td class="${cls(c.net)}">${sgn(c.net)}</td><td>${nf(c.effRate, 2)}</td></tr>`).join('')}
+  const cycTbl = S.avgKind === 'cycle' ? `<div class="card"><h2>รายรอบบิล (ตามค่าไฟขั้นบันไดจริง)</h2><div class="tbl"><table class="cp">
+    <tr><th>รอบ</th><th>บิลจริง</th><th>ประหยัด</th><th>สุทธิ</th></tr>
+    ${M.cyc.map(c => `<tr class="${c.complete ? '' : 'partial'}"><td>บิล ${thm(c.label + '-01')}${c.complete ? '' : ' <span class="tag">คาด</span>'}<div class="mute" style="font-size:12px">${thd(c.start)}–${thd(c.end)}</div></td><td>${nf(c.actual.total)}</td><td>${nf(c.saving)}</td><td class="${cls(c.net)}">${sgn(c.net)}</td></tr>`
+      + subRow(4, `ไม่มีโซลาร์ <b>${nf(c.noSolar.total)}</b>${ZE ? '' : ` · ขายไฟ <b>${nf(c.income)}</b>`} · ค่าบริการ <b>${nf(c.fee)}</b> · ได้ <b>${nf(c.effRate, 2)}</b> บาท/kWh โซลาร์`, !c.complete)).join('')}
     </table></div><div class="mute">รอบที่ยังไม่ครบ/รอบเริ่มระบบ ขยายจากค่าเฉลี่ยรายวันเป็นทั้งรอบ</div></div>` : '';
   const bc = S.avgKind === 'cycle' ? C.billCheck(S.raw, M.rows) : [];
   const pea = g => { const b = bc.find(x => x.month === g.label); if (!b || b.amount == null) return '–'; const tg = { real: '', estimated: ' <span class="tag warn">ประเมิน</span>', faulty: ' <span class="tag bad">มิเตอร์เสีย</span>' }[b.type] || ''; return nf(b.amount, 2) + tg; };
@@ -196,18 +199,18 @@ pageFns.avg = () => {
   const actRows = G.map((g, i) => {
     const k = costOf(g), p = G[i - 1], pk = p ? costOf(p) : null, ch = pk && full(g) && full(p) && pk.a ? (k.a / pk.a - 1) * 100 : NaN;
     const pl = S.avgKind === 'cycle' && pea(g) !== '–' ? `<div class="mute" style="font-size:12px">บิล PEA ${pea(g).replace(' <span class="tag', '<br><span class="tag')}</div>` : '';
-    return `<tr class="${full(g) ? '' : 'partial'}"><td>${lab(g)}${full(g) ? '' : ` <span class="tag">${g.n}/${g.days}</span>`}${rng(g)}${pl}</td><td>${nf(k.a, 2)}${Number.isFinite(ch) ? `<div class="mute ${cls(-ch)}" style="font-size:12px">${sgn(ch, 0)}%</div>` : ''}</td><td>${nf(k.n, 2)}</td><td class="good">${nf(k.n - k.a, 2)}</td></tr><tr class="${full(g) ? '' : 'partial'}"><td colspan="4" class="mute" style="font-size:12px;text-align:left;padding-top:0;white-space:normal;max-width:0">ผลิต <b>${nf(g.solarT, 1)}</b> · ใช้ไฟ <b>${nf(g.homeT, 1)}</b> · ซื้อ <b>${nf(g.impT, 1)}</b> kWh · ใช้โซลาร์แทน <b>${nf(g.selfPct, 0)}%</b></td></tr>`;
+    return `<tr class="${full(g) ? '' : 'partial'}"><td>${lab(g)}${full(g) ? '' : ` <span class="tag">${g.n}/${g.days}</span>`}${rng(g)}${pl}</td><td>${nf(k.a, 2)}${Number.isFinite(ch) ? `<div class="mute ${cls(-ch)}" style="font-size:12px">${sgn(ch, 0)}%</div>` : ''}</td><td>${nf(k.n, 2)}</td><td class="good">${nf(k.n - k.a, 2)}</td></tr><tr class="${full(g) ? '' : 'partial'}"><td colspan="4" class="mute subr">ผลิต <b>${nf(g.solarT, 1)}</b> · ใช้ไฟ <b>${nf(g.homeT, 1)}</b> · ซื้อ <b>${nf(g.impT, 1)}</b> kWh · ใช้โซลาร์แทน <b>${nf(g.selfPct, 0)}%</b></td></tr>`;
   }).join('');
   const actCard = `<div class="card"><h2>ค่าไฟตามจริง รวมทั้งช่วง (บาท)</h2>
-    <div class="tbl"><table style="font-size:14px"><tr><th>ช่วง</th><th>มีโซลาร์</th><th>ไม่มีโซลาร์</th><th>ประหยัด</th></tr>${actRows}</table></div>
+    <div class="tbl"><table class="cp"><tr><th>ช่วง</th><th>มีโซลาร์</th><th>ไม่มีโซลาร์</th><th>ประหยัด</th></tr>${actRows}</table></div>
     <details style="margin-top:8px"><summary class="mute" style="cursor:pointer">วิธีคิดและข้อจำกัด</summary><div class="mute" style="margin-top:6px">${S.avgKind === 'cycle' ? 'คิดจากหน่วยที่ซื้อจริงถึงวันล่าสุดของรอบ ตามขั้นบันไดจริง รวมค่าบริการ Ft VAT ไม่ขยายเป็นทั้งรอบ · "บิล PEA" (บรรทัดเล็กใต้ชื่อรอบ) = ยอดบิลจริงจากแท็บ PEA_Bills ครอบคลุมวันก่อนเริ่มระบบ (ก่อน 27 ต.ค.) ที่แอปไม่มีข้อมูล จึงเทียบตรงกับคอลัมน์ซ้ายไม่ได้' : 'ปันค่าไฟรายวันตามขั้นบันไดสะสมของรอบบิลที่วันนั้นอยู่ + ปันค่าบริการเท่ากันทุกวัน แล้วรวมเป็น' + (S.avgKind === 'month' ? 'เดือนปฏิทิน' : 'สัปดาห์ (จันทร์–อาทิตย์)') + ' เดือน/สัปดาห์ที่คาบเกี่ยวสองรอบบิลจึงรวมสองอัตราสะสม ไม่ใช่ยอดบิลที่ PEA ออกจริง'} ${zeroExport() ? ' · ผลิต = หน่วยที่แผงผลิตจริงแต่ถูกจำกัดตามโหลดบ้าน (Zero Export) ไม่ใช่กำลังสูงสุดของแผง' : ''} · แถวสีจาง = ข้อมูลยังไม่ครบช่วง (n/วัน) ยอดน้อยกว่าความจริง เทียบกับช่วงอื่นตรงๆ ไม่ได้ · % ข้างยอดมีโซลาร์ = เทียบช่วงก่อนหน้าเมื่อครบทั้งคู่</div></details></div>`;
   const actCardHtml = actCard;
   return `<div class="seg">${kinds.map(([k, n]) => `<button class="chip" data-avg="${k}" aria-pressed="${S.avgKind === k}">${n}</button>`).join('')}</div>
   ${actCardHtml}
   <div class="card"><h2>ค่าเฉลี่ยต่อวัน</h2>
-    <div class="tbl"><table><tr><th>ช่วง</th><th>ผลิต</th><th>ใช้ไฟ</th><th>ซื้อ</th><th>จากโซลาร์</th>${ZE ? '' : '<th>kWh/kWp</th>'}<th>ประหยัด ฿</th><th>สุทธิ ฿</th></tr>${rowsHtml}</table></div>
+    <div class="tbl"><table class="cp"><tr><th>ช่วง</th><th>จากโซลาร์</th><th>ประหยัด ฿</th><th>สุทธิ ฿</th></tr>${rowsHtml}</table></div>
     ${legend([['hg', 'จากโซลาร์ 50% ขึ้นไป: โซลาร์ช่วยครึ่งหนึ่งหรือมากกว่า'], ['hw', 'จากโซลาร์ 35–49%'], ['hb', 'จากโซลาร์ต่ำกว่า 35%: ซื้อไฟจาก PEA เป็นหลัก']])}
-    <div class="mute">kWh/วัน · บาท/วัน · "จากโซลาร์" = (ใช้ไฟ − ซื้อ) ÷ ใช้ไฟ คิดจากผลรวม ไม่ใช่เฉลี่ยของ % · % ข้างค่าผลิต = เทียบช่วงก่อนหน้า (ช่วงที่ไม่ครบเทียบตรงไม่ได้)</div>
+    <div class="mute">ประหยัด/สุทธิ = บาท/วัน · บรรทัดเล็ก = kWh/วัน · "จากโซลาร์" = (ใช้ไฟ − ซื้อ) ÷ ใช้ไฟ คิดจากผลรวม ไม่ใช่เฉลี่ยของ % · % ข้างค่าผลิต = เทียบช่วงก่อนหน้า (ช่วงที่ไม่ครบเทียบตรงไม่ได้)</div>
   </div>
   ${cycTbl}`;
 };
@@ -222,8 +225,8 @@ pageFns.daily = () => {
     <div class="kpis"><div class="kpi"><span>เฉลี่ย</span><b>${nf(st.mean, 2)}</b></div><div class="kpi"><span>มัธยฐาน</span><b>${nf(st.median, 2)}</b></div><div class="kpi"><span>P25 – P75</span><b>${nf(st.p25, 1)}–${nf(st.p75, 1)}</b></div><div class="kpi"><span>ถึงจุดคุ้มทุน</span><b>${st.daysAtBE ?? '–'}/${st.n}</b><span>วัน</span></div></div>
     <div class="row" style="margin-top:10px"><div class="mute">ดีสุด ${thdy(st.best.date)}: <b>${nf(st.best.solar, 2)}</b> kWh</div><div class="mute">แย่สุด ${thdy(st.worst.date)}: <b>${nf(st.worst.solar, 2)}</b> kWh</div></div>
   </div>
-  <div class="card"><h2>รายวัน</h2><div class="tbl"><table><tr><th>วัน</th><th>ผลิต</th><th>เฉลี่ย 7 วัน</th><th>ใช้</th><th>ซื้อ</th><th>จากโซลาร์</th><th>สุทธิ ฿</th></tr>
-  ${v.map((x, i) => ({ x, m: ma[i] })).reverse().map(({ x, m }) => `<tr><td>${thd(x.date)}</td><td class="${qC(x.solar, st.p25, st.p75, true)}">${nf(x.solar, 2)}</td><td>${nf(m, 2)}</td><td>${nf(x.home, 2)}</td><td class="${qC(x.imp, iq[0], iq[1], false)}">${nf(x.imp, 2)}</td><td class="${selfC((x.home - x.imp) / x.home * 100)}">${nf((x.home - x.imp) / x.home * 100, 0)}%</td><td class="${cls(x.net)}">${sgn(x.net, 1)}</td></tr>`).join('')}</table></div>
+  <div class="card"><h2>รายวัน</h2><div class="tbl"><table class="cp"><tr><th>วัน</th><th>ผลิต</th><th>ใช้</th><th>ซื้อ</th><th>จากโซลาร์</th><th>สุทธิ ฿</th><th>เฉลี่ย 7 วัน</th></tr>
+  ${v.map((x, i) => ({ x, m: ma[i] })).reverse().map(({ x, m }) => `<tr><td>${thd(x.date)}</td><td class="${qC(x.solar, st.p25, st.p75, true)}">${nf(x.solar, 2)}</td><td>${nf(x.home, 2)}</td><td class="${qC(x.imp, iq[0], iq[1], false)}">${nf(x.imp, 2)}</td><td class="${selfC((x.home - x.imp) / x.home * 100)}">${nf((x.home - x.imp) / x.home * 100, 0)}%</td><td class="${cls(x.net)}">${sgn(x.net, 1)}</td><td>${nf(m, 2)}</td></tr>`).join('')}</table></div>
   ${legend([['hg', 'ผลิต: กลุ่มสูงสุด 25% ของช่วงที่เลือก (≥ P75) · ซื้อ: กลุ่มต่ำสุด 25% (ซื้อน้อย = ดี) · จากโซลาร์ ≥ 50%'], ['hw', 'จากโซลาร์ 35–49%'], ['hb', 'ผลิต: กลุ่มต่ำสุด 25% (≤ P25) · ซื้อ: กลุ่มสูงสุด 25% · จากโซลาร์ < 35%']])}
   <div class="mute">ผลิต/ซื้อ เทียบกับวันอื่นในช่วงที่เลือก (30/90 วัน/ทั้งหมด) สีจึงเปลี่ยนตามปุ่มด้านบน · ช่วง Zero Export ยอดผลิตถูกจำกัดตามโหลดบ้าน ผลิตต่ำ (สีแดง) ไม่ได้แปลว่าแผงมีปัญหา</div></div>`;
 };
@@ -234,9 +237,9 @@ pageFns.panels = () => {
   const invs = [...new Set(pa.panels.map(p => p.inv))];
   return `${zeBanner()}${alerts.length ? alerts.map(p => `<div class="alert bad">${esc(p.id)} (${esc(p.inv)} ${esc(p.ch)}) ต่ำกว่าค่าเฉลี่ยเกิน 15% ติดกัน ${p.maxRun} วัน ล่าสุด ${thd(p.alert)} — ควรเช็กเงา/สิ่งสกปรก/แจ้ง BlueRing</div>`).join('') : '<div class="alert good">ไม่มีแผงที่ต่ำผิดปกติติดกัน 3 วันขึ้นไป</div>'}
   <div class="card"><h2>เทียบค่าเฉลี่ยของวันเดียวกัน</h2>
-  <div class="tbl"><table><tr><th>แผง</th><th>อินเวอร์เตอร์</th><th>รวม kWh (${pa.days} วัน)</th><th>เฉลี่ย Wh/วัน</th><th>เบี่ยงเฉลี่ย</th><th>ต่ำสุด</th><th>วันต่ำ >15%</th></tr>
-  ${pa.panels.map(p => `<tr><td>${esc(p.id)}</td><td>${esc(p.inv.slice(-4))} ${esc(p.ch)}</td><td>${nf(p.total, 1)}</td><td>${nf(p.avgWh)}</td><td class="${devC(p.meanDev)}">${sgn(p.meanDev, 1)}%</td><td class="${p.minDev < -15 ? 'hb' : p.minDev < -10 ? 'hw' : ''}">${sgn(p.minDev, 0)}%</td><td>${p.lowDays.length ? p.lowDays.map(d => thd(d.date)).join(', ') : '–'}</td></tr>`).join('')}
-  </table></div>${legend([['hw', 'เบี่ยงเฉลี่ย −2 ถึง −5%: ต่ำกว่าเพื่อนเล็กน้อย (เฝ้าดู)'], ['hb', 'เบี่ยงเฉลี่ยต่ำกว่า −5% · ต่ำสุดต่ำกว่า −15% (เกณฑ์เดียวกับแจ้งเตือนแผงผิดปกติ)']])}<div class="mute">เทียบแต่ละแผงกับค่าเฉลี่ย 8 แผงของวันนั้น จึงตัดผลของวันเมฆมากออก · ไม่นับวันที่เฉลี่ยต่ำกว่า 100 Wh/แผง</div></div>
+  <div class="tbl"><table class="cp"><tr><th>แผง</th><th>kWh รวม</th><th>Wh/วัน</th><th>เบี่ยงเฉลี่ย</th><th>ต่ำสุด</th></tr>
+  ${pa.panels.map(p => `<tr><td>${esc(p.id)}<div class="mute" style="font-size:12px">${esc(p.inv.slice(-4))} ${esc(p.ch)}</div></td><td>${nf(p.total, 1)}</td><td>${nf(p.avgWh)}</td><td class="${devC(p.meanDev)}">${sgn(p.meanDev, 1)}%</td><td class="${p.minDev < -15 ? 'hb' : p.minDev < -10 ? 'hw' : ''}">${sgn(p.minDev, 0)}%</td></tr>` + (p.lowDays.length ? subRow(5, `วันที่ต่ำกว่าเฉลี่ย >15%: ${p.lowDays.map(d => thd(d.date)).join(', ')}`) : '')).join('')}
+  </table></div>${legend([['hw', 'เบี่ยงเฉลี่ย −2 ถึง −5%: ต่ำกว่าเพื่อนเล็กน้อย (เฝ้าดู)'], ['hb', 'เบี่ยงเฉลี่ยต่ำกว่า −5% · ต่ำสุดต่ำกว่า −15% (เกณฑ์เดียวกับแจ้งเตือนแผงผิดปกติ)']])}<div class="mute">kWh รวม = ${pa.days} วันที่มีข้อมูล · เทียบแต่ละแผงกับค่าเฉลี่ย 8 แผงของวันนั้น จึงตัดผลของวันเมฆมากออก · ไม่นับวันที่เฉลี่ยต่ำกว่า 100 Wh/แผง</div></div>
   <div class="card"><h2>ต่อไมโครอินเวอร์เตอร์</h2><div class="tbl"><table><tr><th>ตัว</th><th>รวม kWh</th><th>PV1</th><th>PV2</th></tr>
   ${invs.map(inv => { const ps = pa.panels.filter(p => p.inv === inv); return `<tr><td>${esc(inv)}</td><td>${nf(C.sum(ps.map(p => p.total)), 2)}</td>${ps.map(p => `<td>${nf(p.total, 2)}</td>`).join('')}</tr>`; }).join('')}
   </table></div></div>`;
@@ -302,10 +305,11 @@ pageFns.bills = () => {
   const bc = C.billCheck(S.raw, M.rows);
   const T = { real: '<span class="tag good">อ่านจริง</span>', estimated: '<span class="tag warn">ประเมิน</span>', faulty: '<span class="tag bad">มิเตอร์เสีย</span>' };
   const t = M.cur.tariff;
-  return `${threeCard(M.cur)}<div class="card"><h2>บิล PEA</h2><div class="tbl"><table><tr><th>บิล</th><th>จดหน่วย</th><th>หน่วยซื้อ</th><th>ยอดบิล</th><th>เครื่องคิดเลข</th><th>แอปซื้อ (kWh)</th><th>สถานะ</th></tr>
-    ${[...bc].reverse().map(b => `<tr><td>${thm(b.month + '-01')}</td><td>${thd(b.read)}</td><td>${nf(b.imp)}</td><td>${b.amount != null ? nf(b.amount, 2) : '–'}</td><td>${b.calc ? nf(b.calc.total, 2) + (b.calcDiff != null ? (Math.abs(b.calcDiff) < 0.05 ? ' <span class="good">✓</span>' : ` <span class="bad">${sgn(b.calcDiff, 2)}</span>`) : '') : '–'}</td><td>${b.appImp != null ? nf(b.appImp, 0) + ` <span class="mute">(${b.covered}/${b.days} วัน)</span>` + (b.appDiffPct != null ? ` <span class="${Math.abs(b.appDiffPct) > 5 ? 'bad' : 'good'}">${sgn(b.appDiffPct, 1)}%</span>` : '') : '–'}</td><td>${T[b.type] || esc(b.type)}</td></tr>`).join('')}
+  return `${threeCard(M.cur)}<div class="card"><h2>บิล PEA</h2><div class="tbl"><table class="cp"><tr><th>บิล</th><th>หน่วยซื้อ</th><th>ยอดบิล</th><th>คำนวณ</th></tr>
+    ${[...bc].reverse().map(b => `<tr><td>${thm(b.month + '-01')}<div class="mute" style="font-size:12px">จด ${thd(b.read)}</div></td><td>${nf(b.imp)}</td><td>${b.amount != null ? nf(b.amount, 2) : '–'}</td><td>${b.calc ? nf(b.calc.total, 2) + (b.calcDiff != null ? (Math.abs(b.calcDiff) < 0.05 ? ' <span class="good">✓</span>' : ` <span class="bad">${sgn(b.calcDiff, 2)}</span>`) : '') : '–'}</td></tr>`
+      + subRow(4, `${T[b.type] || esc(b.type)} · แอปซื้อ ${b.appImp != null ? `<b>${nf(b.appImp, 0)}</b> kWh (${b.covered}/${b.days} วัน)` + (b.appDiffPct != null ? ` <span class="${Math.abs(b.appDiffPct) > 5 ? 'bad' : 'good'}">${sgn(b.appDiffPct, 1)}%</span>` : '') : '–'}`)).join('')}
   </table></div>
-  <div class="mute">"เครื่องคิดเลข" = ค่าไฟที่แอปนี้คำนวณจากหน่วยในบิล ✓ = ตรงกับบิลจริง (ใช้ยืนยันว่าตั้งอัตราถูก) · "แอปซื้อ" = ผลรวม Net Grid จาก BlueRing ในช่วงเดียวกัน เทียบได้เมื่อครบทุกวันและบิลอ่านจากมิเตอร์จริง</div>
+  <div class="mute">"คำนวณ" = ค่าไฟที่แอปนี้คำนวณจากหน่วยในบิล ✓ = ตรงกับบิลจริง (ใช้ยืนยันว่าตั้งอัตราถูก) · "แอปซื้อ" = ผลรวม Net Grid จาก BlueRing ในช่วงเดียวกัน เทียบได้เมื่อครบทุกวันและบิลอ่านจากมิเตอร์จริง</div>
   <div class="mute">เพิ่มบิลใหม่ที่แท็บ PEA_Bills (bill_month, read_date, import_units, export_units, amount_thb, export_income_thb, reading_type: real/estimated/faulty)</div></div>
   <div class="card"><h2>อัตราค่าไฟที่ใช้อยู่ (รอบปัจจุบัน)</h2><div class="tbl"><table><tr><th>ขั้น</th><th>บาท/หน่วย</th><th>รวม Ft+VAT</th></tr>
     ${t.tiers.map(x => `<tr><td>${x.lo}–${x.hi ?? 'ขึ้นไป'}</td><td>${nf(x.rate, 4)}</td><td>${nf((x.rate + t.ft) * (1 + t.vat), 2)}</td></tr>`).join('')}</table></div>
