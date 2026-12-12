@@ -99,6 +99,29 @@ function prepare(data) {
 }
 
 // ---- สรุปรายรอบบิล (หัวใจของความคุ้มค่า) ----
+// ค่าบริการที่จ่ายเงินสดจริง: ตามเดือนปฏิทิน (ปันตามวัน) ใช้ค่า cash_fee_thb_month จาก Config_History ถ้าไม่มีให้เท่ากับค่าบริการเต็ม
+function cashFeeOf(config, c) {
+  if (!(config || []).some(x => x.key === 'cash_fee_thb_month')) return Number(configAt(config, 'service_fee_thb_month', c.start, 0));
+  let tot = 0;
+  for (let d = c.start; d <= c.end; d = addDays(d, 1)) {
+    const dim = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7), 0)).getUTCDate();
+    tot += Number(configAt(config, 'cash_fee_thb_month', d, 0)) / dim;
+  }
+  return r2(tot);
+}
+// ช่วงคาดการณ์ของรอบที่ยังไม่จบ: เปรียบเทียบการขยายด้วยค่าเฉลี่ยรอบ / 7 วัน / 30 วันล่าสุด
+function forecast(c, rows) {
+  const n = c.rows.length, R = Math.max(0, c.days - n);
+  const src = [['เฉลี่ยทั้งรอบ', c.rows], ['7 วันล่าสุด', rows.slice(-7)], ['30 วันล่าสุด', rows.slice(-30)]];
+  const so = k => sum(c.rows.map(r => r[k]));
+  return src.map(([label, rs]) => {
+    const m = k => mean(rs.map(r => r[k]));
+    const home = so('home') + R * m('home'), imp = so('imp') + R * m('imp'), exp = so('exp') + R * m('exp');
+    const noSolar = bill(home, c.tariff), actual = bill(imp, c.tariff);
+    const saving = r2(noSolar.total - actual.total), income = r2(exp * c.expRate);
+    return { label, home, imp, bill: actual.total, saving, net: r2(saving + income - c.fee), cashNet: r2(saving + income - c.cashFee) };
+  });
+}
 function cycles(data, rows, today) {
   const map = new Map();
   for (const r of rows) {
@@ -117,10 +140,10 @@ function cycles(data, rows, today) {
     const expected = Math.max(n, diffDays(first, last) + 1);
     const complete = last === c.end && n >= c.days - (first > c.start ? diffDays(c.start, first) : 0);
     const tot = k => sum(c.rows.map(r => r[k]));
-    const avg = { solar: tot('solar') / n, home: tot('home') / n, imp: tot('imp') / n, exp: tot('exp') / n, selfUsed: tot('selfUsed') / n, bdis: tot('bdis') / n };
+    const avg = { appSavings: tot('appSavings') / n, solar: tot('solar') / n, home: tot('home') / n, imp: tot('imp') / n, exp: tot('exp') / n, selfUsed: tot('selfUsed') / n, bdis: tot('bdis') / n };
     // ขยายเป็นทั้งรอบ (ค่าคาดการณ์) — รอบเริ่มระบบก็ขยายเป็นเดือนเต็มเพื่อเทียบค่าบริการเต็มเดือน
     const k = c.days;
-    const proj = { solar: avg.solar * k, home: avg.home * k, imp: avg.imp * k, exp: avg.exp * k, selfUsed: avg.selfUsed * k, bdis: avg.bdis * k };
+    const proj = { appSavings: avg.appSavings * k, solar: avg.solar * k, home: avg.home * k, imp: avg.imp * k, exp: avg.exp * k, selfUsed: avg.selfUsed * k, bdis: avg.bdis * k };
     const t = tariffAt(data.tariff, c.start);
     const noSolar = bill(proj.home, t), actual = bill(proj.imp, t);
     const saving = r2(noSolar.total - actual.total);
@@ -129,9 +152,11 @@ function cycles(data, rows, today) {
     const income = r2(proj.exp * expRate);
     const fee = Number(configAt(data.config, 'service_fee_thb_month', mid, 0));
     const benefit = r2(saving + income), net = r2(benefit - fee);
+    const cashFee = cashFeeOf(data.config, c);
+    const cashNet = r2(benefit - cashFee);
     const effRate = proj.selfUsed + proj.bdis > 0 ? saving / (proj.selfUsed + proj.bdis) : 0; // บาทต่อ kWh โซลาร์ที่ใช้เอง
     const be = breakEven(proj.home, k, fee, t, avg.exp * expRate * k);
-    out.push({ ...c, n, expected, complete, missing: expected - n, avg, proj, tariff: t, noSolar, actual, saving, income, fee, benefit, net, effRate, expRate,
+    out.push({ ...c, n, expected, complete, missing: expected - n, avg, proj, tariff: t, noSolar, actual, saving, income, fee, cashFee, cashNet, benefit, net, effRate, expRate,
       breakEvenSolarPerDay: be, kwp: c.rows[n - 1].kwp, ftStale: t.ftFrom ? addMonths(t.ftFrom, 4, Number(t.ftFrom.slice(8))) <= c.start : true });
   }
   return out.sort((a, b) => a.start.localeCompare(b.start));
@@ -222,7 +247,7 @@ function quality(rows, today) {
   const issues = [];
   for (const r of rows) {
     const why = [];
-    if (r.array != null && r.solar > 0.5) { const diff = (r.solar - r.array) / r.solar * 100; if (Math.abs(diff) > 5) why.push('กราฟกับหน้า Array ต่าง ' + diff.toFixed(1) + '%'); }
+    if (r.array != null && r.solar > 0.5) { const diff = (r.solar - r.array) / r.solar * 100; if (Math.abs(diff) > 3) why.push('Home (กราฟ) กับ Array ต่าง ' + diff.toFixed(1) + '%'); }
     const ps = r.panels.filter(x => x != null);
     if (ps.length === 8 && r.array != null && Math.abs(sum(ps) / 1000 - r.array) > 0.05) why.push('ผลรวมแผงไม่เท่าหน้า Array');
     if (r.chartStatus && r.chartStatus !== 'verified') why.push('chart: ' + r.chartStatus);
@@ -293,6 +318,6 @@ function billCheck(data, rows) {
   });
 }
 
-const api = { r2, sum, mean, quant, D, S, addDays, diffDays, addMonths, configAt, configEvents, tariffAt, bill, marginalRate, cycleOf, prepare, cycles, breakEven, dailyValue, groupBy, summarize, rolling, stats, panelAnalysis, quality, beforeAfter, scenario, billCheck };
+const api = { r2, sum, mean, quant, D, S, addDays, diffDays, addMonths, configAt, configEvents, tariffAt, bill, marginalRate, cycleOf, prepare, cycles, breakEven, dailyValue, groupBy, summarize, rolling, stats, panelAnalysis, quality, forecast, cashFeeOf, beforeAfter, scenario, billCheck };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SolarCalc = api;
 })(this);

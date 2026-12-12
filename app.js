@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '4';
+const VERSION = '5';
 const C = window.SolarCalc;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -117,6 +117,9 @@ function noteFirstCycle(c) {
   return ss > c.start && ss <= c.end ? `<div class="alert">รอบนี้เริ่มติดโซลาร์ ${thd(ss)} มีข้อมูลแค่ ${c.n} วัน ตัวเลขทั้งรอบขยายจากค่าเฉลี่ย ${c.n} วันนั้น</div>` : '';
 }
 
+const zeroExport = () => Number(C.configAt(S.raw.config, 'export_enabled', M.today, 0)) !== 1;
+const hasExportData = () => M.rows.some(r => r.exp > 0);
+const zeBanner = () => zeroExport() ? '<div class="alert">โหมด Zero Export: ยอดผลิตถูกจำกัดให้เท่าโหลดบ้าน จึงสะท้อนไฟที่บ้านใช้ ไม่ใช่ศักยภาพของแผง — ห้ามสรุปว่าแผงผลิตต่ำ และใช้เลือกขนาดแบตเตอรี่ไม่ได้</div>' : '';
 function statusLine() {
   const q = M.q, ok = q.lag <= 1;
   return `<div class="mute" style="margin:0 4px 10px">ข้อมูลล่าสุด <b class="${ok ? 'good' : 'bad'}">${thdy(q.last)} (${ok ? 'ปกติ' : 'ช้า ' + (q.lag - 1) + ' วัน'})</b></div>`;
@@ -155,7 +158,20 @@ function statusCard() {
     [c.ftStale ? 'warn' : 'ok', 'ค่า Ft', ft != null ? `${nf(ft, 4)} บาท/หน่วย (แถวตั้งแต่ ${thdy(ftFrom)})${c.ftStale ? ' — ควรเพิ่มแถวใหม่ใน Tariff_History' : ''}` : '–']])}
   ${T('บิล PEA ที่ใช้ตรวจสอบ', [
     ['ok', 'จำนวนบิล', `${bills.length} (อ่านจริง ${cnt('real')} · ประเมิน ${cnt('estimated')} · มิเตอร์เสีย ${cnt('faulty')})`],
-    ['ok', 'บิลจริงล่าสุดที่ยอดตรงเครื่องคิดเลข', lastReal ? 'บิล ' + thm(lastReal.month + '-01') : '–']])}`;
+    ['ok', 'บิลจริงล่าสุดที่ยอดตรงเครื่องคิดเลข', lastReal ? 'บิล ' + thm(lastReal.month + '-01') : '–']])}
+  ${T('ความปลอดภัย', [
+    [S.cfg.key && S.cfg.key.length >= 20 ? 'ok' : 'warn', 'ความยาวรหัส APP_KEY', `${(S.cfg.key || '').length} ตัว ${(S.cfg.key || '').length >= 20 ? '' : '(แนะนำ ≥ 20)'}`],
+    ['ok', 'การเข้าถึงข้อมูล', 'อ่านอย่างเดียว ล็อกชั่วคราวเมื่อใส่รหัสผิดหลายครั้ง']])}`;
+}
+function threeCard(c) {
+  const m = (l, v, k) => `<div style="flex:1;min-width:0"><div class="mute" style="font-size:12px">${l}</div><b class="${k || ''}">${v}</b></div>`;
+  const row = (n, note, a, fee, net) => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div><b>${n}</b></div><div class="mute" style="font-size:12px;margin-bottom:6px">${note}</div>
+    <div style="display:flex;gap:8px">${m('ประหยัด', a == null ? '–' : nf(a))}${net == null ? '' : m('ค่าบริการ', nf(fee)) + m('สุทธิ', sgn(net), cls(net))}</div></div>`;
+  return `<div class="card"><h2>3 ค่า${c.complete ? '' : ' (คาดการณ์ทั้งรอบ)'}</h2>
+    ${row('Savings ในแอป BlueRing', 'ตัวเลขของแอป ไม่ใช่ค่าไฟจริง', c.proj.appSavings)}
+    ${row('ประหยัดตามโครงการ', 'อัตราค่าไฟจริงขั้นบันได · หักค่าบริการทุกรอบ', c.saving + c.income, c.fee, c.net)}
+    ${row('กระแสเงินสดจริง', 'หักเฉพาะค่าบริการที่จ่ายเงินสดจริง (ธ.ค.–ม.ค. ฟรี, พ.ย. หักมัดจำแล้ว)', c.saving + c.income, c.cashFee, c.cashNet)}
+    <div class="mute">ตารางค่าบริการเงินสดตั้งใน Config_History (cash_fee_thb_month) ถ้า BlueRing เปลี่ยนให้เพิ่มแถวใหม่</div></div>`;
 }
 function forecastCard(c) {
   const a = c.actual, n = c.noSolar;
@@ -166,7 +182,9 @@ function forecastCard(c) {
     <div class="tbl" style="margin-top:8px"><table><tr><th>รายการ</th><th>มีโซลาร์</th><th>ไม่มีโซลาร์</th></tr>
     ${row('ค่าพลังงาน', a.energy, n.energy)}${row('ค่าบริการ', a.service, n.service)}${row('ค่า Ft', a.ft, n.ft)}${row('VAT', a.vat, n.vat)}
     <tr><td><b>รวม</b></td><td><b>${nf(a.total, 2)}</b></td><td><b>${nf(n.total, 2)}</b></td></tr></table></div>
-    ${c.income ? `<div class="mute">หักรายได้ขายไฟ ${nf(c.income, 2)} บาท</div>` : ''}</div>`;
+    ${c.income ? `<div class="mute">หักรายได้ขายไฟ ${nf(c.income, 2)} บาท</div>` : ''}
+    ${c.complete ? '' : (() => { const f = C.forecast(c, M.rows), lo = Math.min(...f.map(x => x.bill)), hi = Math.max(...f.map(x => x.bill)), nl = Math.min(...f.map(x => x.net)), nh = Math.max(...f.map(x => x.net));
+      return `<div class="alert" style="margin-top:8px">ช่วงคาดการณ์ (ขยายด้วยค่าเฉลี่ยทั้งรอบ / 7 วัน / 30 วันล่าสุด): ค่าไฟ ${nf(lo)}–${nf(hi)} บาท · สุทธิ ${sgn(nl)} ถึง ${sgn(nh)} บาท ยังไม่ใช่ยอดบิลจริง</div>`; })()}</div>`;
 }
 pageFns.home = () => {
   const c = M.cur, prev = M.cyc[M.cyc.length - 2];
@@ -177,6 +195,7 @@ pageFns.home = () => {
   return `
   ${lag > 1 ? `<div class="alert bad">ข้อมูลล่าสุดคือ ${thd(M.q.last)} (ขาดไป ${lag - 1} วัน) — ตรวจ MacroDroid บน Redmi</div>` : ''}
   ${statusLine()}
+  ${zeBanner()}
   ${c.ftStale ? '<div class="alert">ค่า Ft ของรอบนี้ยังไม่ได้อัปเดตใน Tariff_History — ใช้ค่าล่าสุดไปก่อน</div>' : ''}
   <div class="card">
     <h2>รอบบิล ${thd(c.start)} – ${thd(c.end)} ${cycleBadge(c)}</h2>
@@ -192,14 +211,15 @@ pageFns.home = () => {
     </div>
     ${noteFirstCycle(c)}
   </div>
+  ${threeCard(c)}
   ${forecastCard(c)}
   <div class="card">
-    <h2>ต้องผลิตเท่าไรถึงคุ้ม</h2>
+    <h2>${zeroExport() ? 'ต้องใช้โซลาร์ทดแทนไฟบ้านเท่าไรถึงคุ้ม' : 'ต้องผลิตเท่าไรถึงคุ้ม'}</h2>
     ${be == null ? '<div class="alert bad">ต่อให้ใช้โซลาร์แทนไฟทั้งบ้าน ค่าไฟที่ลดได้ก็ยังไม่ถึงค่าบริการ</div>' : `
-    <div class="row"><div><div class="mute">ผลิตเฉลี่ยรอบนี้</div><div class="mid">${nf(c.avg.solar, 2)} <span class="mute">kWh/วัน</span></div></div>
+    <div class="row"><div><div class="mute">${zeroExport() ? 'ใช้โซลาร์เฉลี่ยรอบนี้' : 'ผลิตเฉลี่ยรอบนี้'}</div><div class="mid">${nf(c.avg.solar, 2)} <span class="mute">kWh/วัน</span></div></div>
     <div><div class="mute">จุดคุ้มทุน (โหลดบ้านเท่านี้)</div><div class="mid">${nf(be, 2)} <span class="mute">kWh/วัน</span></div></div></div>
     <div class="bar"><i style="width:${Math.min(100, c.avg.solar / be * 100)}%"></i></div>
-    <div class="mute">${c.avg.solar >= be ? 'เกินจุดคุ้มทุน ' + nf(c.avg.solar - be, 2) : 'ยังขาด ' + nf(be - c.avg.solar, 2)} kWh/วัน · ใช้ไฟบ้าน ${nf(c.avg.home, 1)} kWh/วัน · ผลิต ${nf(c.avg.solar / c.kwp, 2)} kWh/kWp/วัน</div>`}
+    <div class="mute">${c.avg.solar >= be ? 'เกินจุดคุ้มทุน ' + nf(c.avg.solar - be, 2) : 'ต่ำกว่าจุดคุ้มทุน ' + nf(be - c.avg.solar, 2)} kWh/วัน · ใช้ไฟบ้าน ${nf(c.avg.home, 1)} kWh/วัน${zeroExport() ? ' · ตัวเลขนี้ถูกจำกัดตามโหลดบ้าน (Zero Export) ไม่ใช่ประสิทธิภาพแผง' : ' · ผลิต ' + nf(c.avg.solar / c.kwp, 2) + ' kWh/kWp/วัน'}</div>`}
   </div>
   <div class="card">
     <h2>ค่าเฉลี่ยล่าสุด</h2>
@@ -256,7 +276,7 @@ pageFns.panels = () => {
   const pa = C.panelAnalysis(M.rows, S.raw.panels || []);
   const alerts = pa.panels.filter(p => p.alert);
   const invs = [...new Set(pa.panels.map(p => p.inv))];
-  return `${alerts.length ? alerts.map(p => `<div class="alert bad">${esc(p.id)} (${esc(p.inv)} ${esc(p.ch)}) ต่ำกว่าค่าเฉลี่ยเกิน 15% ติดกัน ${p.maxRun} วัน ล่าสุด ${thd(p.alert)} — ควรเช็กเงา/สิ่งสกปรก/แจ้ง BlueRing</div>`).join('') : '<div class="alert good">ไม่มีแผงที่ต่ำผิดปกติติดกัน 3 วันขึ้นไป</div>'}
+  return `${zeBanner()}${alerts.length ? alerts.map(p => `<div class="alert bad">${esc(p.id)} (${esc(p.inv)} ${esc(p.ch)}) ต่ำกว่าค่าเฉลี่ยเกิน 15% ติดกัน ${p.maxRun} วัน ล่าสุด ${thd(p.alert)} — ควรเช็กเงา/สิ่งสกปรก/แจ้ง BlueRing</div>`).join('') : '<div class="alert good">ไม่มีแผงที่ต่ำผิดปกติติดกัน 3 วันขึ้นไป</div>'}
   <div class="card"><h2>ผลิตสะสมต่อแผง (kWh, ${pa.days} วัน)</h2>
   ${bars({ labels: pa.panels.map(p => p.id.replace('Panel ', 'P')), series: [{ name: 'kWh', color: (v, i) => ['#f59e0b', '#fbbf24'][Math.floor(i / 2) % 2], values: pa.panels.map(p => p.total) }], fmt: v => nf(v, 0) })}
   <div class="mute">สีสลับตามไมโครอินเวอร์เตอร์ (2 แผงต่อตัว)</div></div>
@@ -294,13 +314,14 @@ pageFns.events = () => {
 
 pageFns.whatif = () => {
   const c = M.cur, r30 = C.rolling(M.vals, 30);
-  const d = Object.assign({ basis: '30', exportOn: 1, exportPerDay: 3, exportRate: 2.2, upgrade: 0, addSolar: +(r30.solar * 0.5).toFixed(1), addSelfShare: 50, fee: c.fee, batteryKwh: 0, batteryEff: 90, surplusPerDay: 3 }, S.wi || {});
+  const d = Object.assign({ basis: '30', exportOn: 0, exportPerDay: 3, exportRate: 2.2, upgrade: 0, addSolar: +(r30.solar * 0.5).toFixed(1), addSelfShare: 50, fee: c.fee, batteryKwh: 0, batteryEff: 90, surplusPerDay: 3 }, S.wi || {});
+  const batOff = !hasExportData();
   const B = d.basis === 'cycle' ? { home: c.avg.home, solar: c.avg.solar, imp: c.avg.imp, exp: c.avg.exp } : { home: r30.home, solar: r30.solar, imp: r30.imp, exp: r30.exp };
   const now = C.scenario({ ...B, exportOn: c.proj.exp > 0, exportRate: c.expRate, fee: c.fee, days: 30 }, c.tariff);
-  const sc = C.scenario({ ...B, exportOn: !!+d.exportOn, exportPerDay: +d.exportPerDay, exportRate: +d.exportRate, addSolar: +d.upgrade ? +d.addSolar : 0, addSelfShare: +d.addSelfShare / 100, batteryKwh: +d.batteryKwh, batteryEff: +d.batteryEff / 100, surplusPerDay: +d.surplusPerDay, fee: +d.fee, days: 30 }, c.tariff);
+  const sc = C.scenario({ ...B, exportOn: !!+d.exportOn, exportPerDay: +d.exportPerDay, exportRate: +d.exportRate, addSolar: +d.upgrade ? +d.addSolar : 0, addSelfShare: +d.addSelfShare / 100, batteryKwh: batOff ? 0 : +d.batteryKwh, batteryEff: +d.batteryEff / 100, surplusPerDay: +d.surplusPerDay, fee: +d.fee, days: 30 }, c.tariff);
   const inp = (k, label, step = 'any', hint = '') => `<div><label for="wi-${k}">${label}</label><input id="wi-${k}" data-wi="${k}" type="number" inputmode="decimal" step="${step}" value="${esc(d[k])}">${hint ? `<div class="mute">${hint}</div>` : ''}</div>`;
   const row = (n, a, b, dd = 0, good) => `<tr><td>${n}</td><td>${nf(a, dd)}</td><td>${nf(b, dd)}</td><td class="${good === undefined ? '' : cls(good ? b - a : a - b)}">${sgn(b - a, dd)}</td></tr>`;
-  return `<div class="alert">เป็นการประมาณจากค่าเฉลี่ยรายวัน + สมมติฐานที่กรอก ไม่ใช่ข้อมูลวัด · คิดค่าไฟขั้นบันไดตามอัตราของรอบปัจจุบัน เดือนละ 30 วัน</div>
+  return `${zeBanner()}<div class="alert">เป็นการประมาณจากค่าเฉลี่ยรายวัน + สมมติฐานที่กรอก ไม่ใช่ข้อมูลวัด · คิดค่าไฟขั้นบันไดตามอัตราของรอบปัจจุบัน เดือนละ 30 วัน</div>
   <div class="card"><h2>สมมติฐาน</h2>
     <label for="wi-basis">ฐานค่าเฉลี่ย</label><select id="wi-basis" data-wi="basis"><option value="30" ${d.basis === '30' ? 'selected' : ''}>30 วันล่าสุด</option><option value="cycle" ${d.basis === 'cycle' ? 'selected' : ''}>รอบบิลปัจจุบัน</option></select>
     <div class="mute">ฐาน: ใช้ไฟ ${nf(B.home, 1)} · ผลิต ${nf(B.solar, 1)} · ซื้อ ${nf(B.imp, 1)} kWh/วัน</div>
@@ -309,11 +330,12 @@ pageFns.whatif = () => {
     ${inp('exportPerDay', 'ไฟส่งออก kWh/วัน', '0.1', 'ตอนนี้ไม่รู้ค่าจริง เพราะ Zero Export ตัดทิ้ง')}${inp('exportRate', 'ราคาขาย บาท/kWh', '0.01')}</div>
     <h3>อัปเกรดระบบ</h3>
     <div class="row"><div><label for="wi-upgrade">เพิ่มแผง</label><select id="wi-upgrade" data-wi="upgrade"><option value="0" ${+d.upgrade ? '' : 'selected'}>ไม่</option><option value="1" ${+d.upgrade ? 'selected' : ''}>เพิ่ม (เช่น 6 kW)</option></select></div>
-    ${inp('addSolar', 'ผลิตเพิ่ม kWh/วัน', '0.1', '4 แผงตะวันออก ≈ ครึ่งหนึ่งของเดิม')}${inp('addSelfShare', 'ส่วนที่ใช้เองได้ %', '5', 'ที่เหลือส่งออก (ถ้าขายได้) หรือถูกตัดทิ้ง')}</div>
+    ${inp('addSolar', 'ผลิตเพิ่ม kWh/วัน', '0.1', 'สมมติฐาน ยังไม่ยืนยัน: อิงยอดผลิตช่วง Zero Export ซึ่งถูกจำกัด')}${inp('addSelfShare', 'ส่วนที่ใช้เองได้ %', '5', 'ที่เหลือส่งออก (ถ้าขายได้) หรือถูกตัดทิ้ง')}</div>
     ${inp('fee', 'ค่าบริการ บาท/เดือน', '1', 'ปัจจุบัน 1,399 · แพ็กเกจ 6 kW 1,990')}
-    <h3>แบตเตอรี่</h3>
+    ${batOff ? '<h3>แบตเตอรี่</h3><div class="alert bad">ปิดไว้: ช่วง Zero Export ไม่มีข้อมูลไฟส่วนเกินที่วัดได้ ใช้เลือกขนาดแบตไม่ได้ จะเปิดเมื่อมีข้อมูลส่งออกจริงหลังได้อนุมัติขายไฟ</div>' : `    <h3>แบตเตอรี่</h3>
     <div class="row">${inp('batteryKwh', 'ความจุใช้งานได้ kWh', '0.5')}${inp('batteryEff', 'ประสิทธิภาพไป-กลับ %', '1')}${+d.exportOn ? '' : inp('surplusPerDay', 'ไฟส่วนเกินที่ชาร์จได้ kWh/วัน', '0.1', 'กรณี Zero Export')}</div>
     <div class="mute">แบตชาร์จจากไฟส่วนเกินที่จะส่งออก แล้วจ่ายแทนไฟที่ซื้อ ต่อวันไม่เกินความจุ — เป็นเพดานบน เพราะไม่มีข้อมูลรายชั่วโมง</div>
+`}
   </div>
   <div class="card"><h2>ผลต่อเดือน (30 วัน)</h2><div class="tbl"><table><tr><th></th><th>ตอนนี้</th><th>ฉากทัศน์</th><th>ต่าง</th></tr>
     ${row('ซื้อไฟ kWh/วัน', now.imp, sc.imp, 1, false)}${row('ขายไฟ kWh/วัน', now.exp, sc.exp, 1, true)}${row('แบตจ่าย kWh/วัน', now.shift, sc.shift, 1, true)}${row('ไฟถูกตัดทิ้ง kWh/วัน', now.wasted, sc.wasted, 1, false)}
@@ -350,6 +372,7 @@ pageFns.settings = () => `<div class="card"><h2>เชื่อมต่อ</h2>
   <label for="url">ลิงก์ Web app (ลงท้าย /exec)</label><input id="url" value="${esc(S.cfg.url)}" autocomplete="off" spellcheck="false">
   <label for="key">รหัส APP_KEY</label><input id="key" type="password" value="${esc(S.cfg.key)}" autocomplete="off">
   <button class="primary" id="save">บันทึกและโหลดข้อมูล</button>
+  ${S.cfg.key && S.cfg.key.length < 20 ? '<div class="alert" style="margin-top:8px">รหัสสั้นกว่า 20 ตัว — แนะนำให้เปลี่ยนใน Script properties เป็นรหัสสุ่มยาว 20 ตัวขึ้นไป</div>' : ''}
   <div class="mute" style="margin-top:8px">ลิงก์และรหัสเก็บไว้ในเครื่องนี้เท่านั้น</div></div>
   <div class="card"><h2>ธีม</h2><div class="seg">${[['light', 'สว่าง'], ['dark', 'มืด'], ['auto', 'ตามเครื่อง']].map(([k, n]) => `<button class="chip" data-theme="${k}" aria-pressed="${(store.get('theme') || 'auto') === k}">${n}</button>`).join('')}</div></div>
   <div class="card"><h2>เวอร์ชัน ${VERSION}</h2><button id="upd">ตรวจอัปเดตหน้าเว็บ</button>

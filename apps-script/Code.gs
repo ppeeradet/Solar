@@ -14,7 +14,10 @@ function doPost(e) {
     var props = PropertiesService.getScriptProperties();
     var key = props.getProperty('APP_KEY');
     if (!key || key.length < 12) throw new Error('ยังไม่ได้ตั้ง APP_KEY (อย่างน้อย 12 ตัว) ใน Script properties');
-    if (req.key !== key) { Utilities.sleep(1500); throw new Error('รหัสไม่ถูกต้อง'); }
+    var cache = CacheService.getScriptCache(), fails = Number(cache.get('fails') || 0);
+    if (fails >= 5) throw new Error('ใส่รหัสผิดหลายครั้ง ล็อกชั่วคราว 5 นาที');
+    if (req.key !== key) { cache.put('fails', String(fails + 1), 300); Utilities.sleep(1500); throw new Error('รหัสไม่ถูกต้อง'); }
+    if (fails) cache.remove('fails');
     if (req.action !== 'load') throw new Error('ไม่รู้จักคำสั่ง');
     out = { ok: true, data: load_() };
   } catch (err) {
