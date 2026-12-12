@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '3';
+const VERSION = '4';
 const C = window.SolarCalc;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -117,23 +117,45 @@ function noteFirstCycle(c) {
   return ss > c.start && ss <= c.end ? `<div class="alert">รอบนี้เริ่มติดโซลาร์ ${thd(ss)} มีข้อมูลแค่ ${c.n} วัน ตัวเลขทั้งรอบขยายจากค่าเฉลี่ย ${c.n} วันนั้น</div>` : '';
 }
 
-function statusCard(c) {
-  const q = M.q, pa = C.panelAnalysis(M.rows, S.raw.panels || []);
-  const alerts = (pa.panels || []).filter(p => p.alert).length;
-  const lastBill = (S.raw.bills || []).filter(b => b.type === 'real').slice(-1)[0];
-  const items = [
-    [q.lag <= 1 ? 'ok' : 'bad', 'ข้อมูลล่าสุด', `${thdy(q.last)} ${q.lag <= 1 ? '(ปกติ)' : '(ช้า ' + (q.lag - 1) + ' วัน)'}`],
-    [q.missing.length ? 'bad' : 'ok', 'วันที่ขาด', q.missing.length ? q.missing.length + ' วัน' : 'ไม่มี'],
-    [q.issues.length ? 'warn' : 'ok', 'วันที่ตัวเลขไม่สอดคล้อง', q.issues.length ? q.issues.length + ' วัน' : 'ไม่มี'],
-    [alerts ? 'bad' : 'ok', 'แผงผิดปกติ', alerts ? alerts + ' แผง' : 'ไม่มี'],
-    [c.ftStale ? 'warn' : 'ok', 'ค่า Ft', c.ftStale ? 'ควรอัปเดต' : 'เป็นปัจจุบัน'],
-    ['ok', 'รอบบิลนี้', `เก็บแล้ว ${c.n}/${c.days} วัน`],
-    ['ok', 'บิลจริงล่าสุดที่ใช้ตรวจ', lastBill ? 'บิล ' + thm(lastBill.month + '-01') : '–']
-  ];
-  const worst = items.some(i => i[0] === 'bad') ? 'bad' : items.some(i => i[0] === 'warn') ? 'warn' : 'ok';
-  return `<div class="card"><h2>สถานะข้อมูล <span class="tag">${worst === 'ok' ? 'ปกติ' : worst === 'warn' ? 'มีข้อควรตรวจ' : 'ต้องตรวจ'}</span></h2>
-    <div class="tbl"><table>${items.map(([k, n, v]) => `<tr><td>${n}</td><td class="${k === 'ok' ? 'good' : k === 'bad' ? 'bad' : ''}" style="text-align:right">${v}</td></tr>`).join('')}</table></div>
-    <div style="margin-top:8px"><button data-page="quality">ดูรายละเอียด</button></div></div>`;
+function statusLine() {
+  const q = M.q, ok = q.lag <= 1;
+  return `<div class="mute" style="margin:0 4px 10px">ข้อมูลล่าสุด <b class="${ok ? 'good' : 'bad'}">${thdy(q.last)} (${ok ? 'ปกติ' : 'ช้า ' + (q.lag - 1) + ' วัน'})</b></div>`;
+}
+function statusCard() {
+  const c = M.cur, q = M.q, raw = S.raw, pa = C.panelAnalysis(M.rows, raw.panels || []);
+  const alerts = (pa.panels || []).filter(p => p.alert);
+  const bills = raw.bills || [], cnt = t => bills.filter(b => b.type === t).length;
+  const lastReal = bills.filter(b => b.type === 'real' && b.amount != null).slice(-1)[0];
+  const cfg = k => C.configAt(raw.config, k, M.today);
+  const ft = c.tariff ? c.tariff.ft : null, ftFrom = c.tariff ? c.tariff.ftFrom : null;
+  const tag = k => k === 'ok' ? 'good' : k === 'bad' ? 'bad' : 'warn';
+  const T = (title, rows) => `<div class="card"><h2>${title}</h2><div class="tbl"><table>${rows.map(([k, n, v]) => `<tr><td>${n}</td><td class="${tag(k)}" style="text-align:right;white-space:normal">${v}</td></tr>`).join('')}</table></div></div>`;
+  const cycs = M.cyc.slice(-4).reverse().map(x => `<tr><td>${thd(x.start)} – ${thd(x.end)}</td><td>${x.n}/${x.days} วัน</td><td>${x.complete ? 'ครบ' : x.missing ? 'ขาด ' + x.missing : 'ยังไม่จบรอบ'}</td></tr>`).join('');
+  const overall = q.lag > 1 || q.missing.length || alerts.length ? 'bad' : q.issues.length || c.ftStale ? 'warn' : 'ok';
+  return `<div class="card"><h2>สถานะข้อมูลโดยรวม <span class="tag">${overall === 'ok' ? 'ปกติ' : overall === 'warn' ? 'มีข้อควรตรวจ' : 'ต้องตรวจ'}</span></h2>
+    <div class="mute">โหลดจากเซิร์ฟเวอร์เมื่อ ${S.raw.generated ? esc(new Date(S.raw.generated).toLocaleString('th-TH')) : '–'} · เว็บ v${VERSION}</div></div>
+  ${T('การเก็บข้อมูลรายวัน', [
+    [q.lag <= 1 ? 'ok' : 'bad', 'ข้อมูลล่าสุด', `${thdy(q.last)} ${q.lag <= 1 ? '(ปกติ)' : '(ช้า ' + (q.lag - 1) + ' วัน — ตรวจ MacroDroid บน Redmi)'}`],
+    ['ok', 'เก็บล่าสุดเมื่อ', q.lastCollected ? esc(thdy(q.lastCollected.slice(0, 10)) + ' ' + q.lastCollected.slice(11, 16) + ' น.') : '–'],
+    ['ok', 'ข้อมูลตั้งแต่', `${thdy(q.first)} (${M.rows.length} วัน)`],
+    [q.missing.length ? 'bad' : 'ok', 'วันที่ขาด', q.missing.length ? q.missing.length + ' วัน: ' + q.missing.map(thd).join(', ') : 'ไม่มี'],
+    [q.issues.length ? 'warn' : 'ok', 'วันที่ตัวเลขไม่สอดคล้อง', q.issues.length ? q.issues.length + ' วัน (ดูรายละเอียดด้านล่าง)' : 'ไม่มี'],
+    ['ok', 'วันที่หน้าจอยืนยันแล้ว (verified)', `${M.rows.filter(r => r.chartStatus === 'verified' && r.arrayStatus === 'verified').length}/${M.rows.length} วัน`]])}
+  <div class="card"><h2>ความครบของรอบบิล</h2><div class="tbl"><table><tr><th>รอบ</th><th>วันที่มีข้อมูล</th><th>สถานะ</th></tr>${cycs}</table></div></div>
+  ${T('แผงโซลาร์', [
+    [alerts.length ? 'bad' : 'ok', 'แผงผิดปกติ (ต่ำกว่าเพื่อน >15% ติดกัน 3 วัน)', alerts.length ? alerts.map(p => p.id).join(', ') : 'ไม่มี'],
+    ['ok', 'จำนวนแผงที่ตั้งไว้', `${(raw.panels || []).length} แผง`],
+    ['ok', 'วันที่ใช้วิเคราะห์แผง', `${pa.days} วัน`]])}
+  ${T('การตั้งค่าและอัตราค่าไฟ', [
+    ['ok', 'ขนาดระบบ', `${nf(cfg('system_kwp'), 1)} kWp`],
+    ['ok', 'ค่าบริการโซลาร์', `${nf(cfg('service_fee_thb_month'))} บาท/เดือน`],
+    ['ok', 'ขายไฟคืน', cfg('export_enabled') ? `เปิด (${nf(cfg('export_rate_thb_kwh'), 2)} บาท/kWh)` : 'ยังไม่เปิด (ยังไม่ได้อนุมัติ)'],
+    ['ok', 'แบตเตอรี่', cfg('battery_kwh') ? nf(cfg('battery_kwh'), 1) + ' kWh' : 'ไม่มี'],
+    ['ok', 'ชุดอัตราค่าไฟที่ใช้รอบนี้', c.tariff ? `มีผลตั้งแต่ ${thdy(c.tariff.energyFrom)} · ${c.tariff.tiers.length} ขั้น` : '–'],
+    [c.ftStale ? 'warn' : 'ok', 'ค่า Ft', ft != null ? `${nf(ft, 4)} บาท/หน่วย (แถวตั้งแต่ ${thdy(ftFrom)})${c.ftStale ? ' — ควรเพิ่มแถวใหม่ใน Tariff_History' : ''}` : '–']])}
+  ${T('บิล PEA ที่ใช้ตรวจสอบ', [
+    ['ok', 'จำนวนบิล', `${bills.length} (อ่านจริง ${cnt('real')} · ประเมิน ${cnt('estimated')} · มิเตอร์เสีย ${cnt('faulty')})`],
+    ['ok', 'บิลจริงล่าสุดที่ยอดตรงเครื่องคิดเลข', lastReal ? 'บิล ' + thm(lastReal.month + '-01') : '–']])}`;
 }
 function forecastCard(c) {
   const a = c.actual, n = c.noSolar;
@@ -154,7 +176,7 @@ pageFns.home = () => {
   const lag = M.q.lag;
   return `
   ${lag > 1 ? `<div class="alert bad">ข้อมูลล่าสุดคือ ${thd(M.q.last)} (ขาดไป ${lag - 1} วัน) — ตรวจ MacroDroid บน Redmi</div>` : ''}
-  ${statusCard(c)}
+  ${statusLine()}
   ${c.ftStale ? '<div class="alert">ค่า Ft ของรอบนี้ยังไม่ได้อัปเดตใน Tariff_History — ใช้ค่าล่าสุดไปก่อน</div>' : ''}
   <div class="card">
     <h2>รอบบิล ${thd(c.start)} – ${thd(c.end)} ${cycleBadge(c)}</h2>
@@ -320,11 +342,7 @@ const billDetail = (b, title) => `<h3>${title}</h3><div class="tbl"><table>${b.l
 
 pageFns.quality = () => {
   const q = M.q;
-  return `<div class="card"><h2>สถานะการเก็บข้อมูล</h2>
-    <div class="kpis"><div class="kpi"><span>ข้อมูลตั้งแต่</span><b>${thdy(q.first)}</b></div><div class="kpi"><span>ล่าสุด</span><b>${thdy(q.last)}</b><span>${q.lag <= 1 ? 'ปกติ' : 'ช้า ' + (q.lag - 1) + ' วัน'}</span></div><div class="kpi"><span>วันที่ขาด</span><b class="${q.missing.length ? 'bad' : 'good'}">${q.missing.length}</b></div><div class="kpi"><span>วันที่ควรตรวจ</span><b>${q.issues.length}</b></div></div>
-    <div class="mute" style="margin-top:8px">เก็บล่าสุดเมื่อ ${q.lastCollected ? esc(thdy(q.lastCollected.slice(0, 10)) + ' ' + q.lastCollected.slice(11, 16) + ' น.') : '–'}</div>
-    ${q.missing.length ? `<div class="alert bad">ไม่มีข้อมูล: ${q.missing.map(thd).join(', ')}</div>` : ''}</div>
-  <div class="card"><h2>วันที่ตัวเลขไม่สอดคล้อง</h2>${q.issues.length ? `<div class="tbl"><table><tr><th>วัน</th><th>เรื่อง</th></tr>${[...q.issues].reverse().map(i => `<tr><td>${thd(i.date)}</td><td style="text-align:left;white-space:normal">${i.why.map(esc).join(' · ')}</td></tr>`).join('')}</table></div>` : '<div class="good">ไม่พบ</div>'}
+  return statusCard() + `<div class="card"><h2>วันที่ตัวเลขไม่สอดคล้อง</h2>${q.issues.length ? `<div class="tbl"><table><tr><th>วัน</th><th>เรื่อง</th></tr>${[...q.issues].reverse().map(i => `<tr><td>${thd(i.date)}</td><td style="text-align:left;white-space:normal">${i.why.map(esc).join(' · ')}</td></tr>`).join('')}</table></div>` : '<div class="good">ไม่พบ</div>'}
   <div class="mute">แอปใช้ "Solar Produced" จากกราฟเป็นค่าหลัก ถ้าหน้า Array ต่างมาก อาจเก็บกราฟไม่ครบวัน/เก็บก่อนแดดหมด</div></div>`;
 };
 
