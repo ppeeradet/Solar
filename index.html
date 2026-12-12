@@ -56,6 +56,12 @@ td.hg{background:var(--goodbg);color:var(--good);font-weight:600}td.hw{backgroun
 .alert{border-radius:10px;padding:10px 12px;margin:8px 0;font-size:14px;background:var(--warnbg);color:var(--warn)}
 .alert.bad{background:var(--badbg);color:var(--bad)}.alert.good{background:var(--goodbg);color:var(--good)}
 .tbl{width:100%;overflow-x:auto}
+.tblw{position:relative}.tblw .sarrow,.tblw .sbar,.tblw .shint{display:none}
+.tblw.over .sbar{display:block;height:5px;border-radius:3px;background:var(--line);margin-top:6px}.tblw .sbar i{display:block;height:100%;border-radius:3px;background:var(--acc);min-width:24px}
+.tblw.over .shint{display:block;text-align:center;font-size:12px;color:var(--acc);font-weight:600;margin-top:4px}
+.tblw.over:after{content:"";position:absolute;top:0;right:0;width:38px;bottom:34px;pointer-events:none;background:linear-gradient(to left,var(--card) 10%,transparent)}
+.tblw.over .sarrow{display:flex;position:absolute;right:2px;top:8px;z-index:2;width:30px;height:30px;padding:0;border-radius:50%;align-items:center;justify-content:center;font-size:22px;line-height:1;background:var(--acc);color:var(--on);border:0;box-shadow:0 1px 4px rgba(0,0,0,.3);animation:nudge 1.4s ease-in-out infinite}
+@keyframes nudge{0%,100%{transform:translateX(0)}50%{transform:translateX(-4px)}}
 table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
 th,td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--card)}
@@ -76,7 +82,7 @@ details summary{cursor:pointer;color:var(--mute);font-size:13px;margin-top:8px}
 <header><nav id="nav"></nav></header>
 <main id="app"><div class="card">กำลังโหลด…</div></main>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="calc.js?v=13"></script>
-<script src="app.js?v=13"></script>
+<script src="calc.js?v=14"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

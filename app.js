@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '13';
+const VERSION = '14';
 const C = window.SolarCalc;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -337,6 +337,26 @@ function setupProblem() {
   const miss = [['tariff', 'Tariff_History'], ['config', 'Config_History']].filter(([k]) => !(r[k] && r[k].length)).map(x => x[1]);
   return miss.length ? `ไม่พบข้อมูลในแท็บ ${miss.join(', ')} — ตรวจว่ามีข้อมูล และว่า Apps Script เป็นโค้ดเวอร์ชันล่าสุด (Deploy > Manage deployments > Edit > New version)` : '';
 }
+// ตารางที่กว้างเกินจอ: ใส่ลูกศร › ขอบเฟด แถบตำแหน่ง และข้อความบอกให้เลื่อน (แสดงเฉพาะตารางที่ล้นจริง)
+function markScroll() {
+  document.querySelectorAll('#app .tbl').forEach(t => {
+    const w = document.createElement('div'); w.className = 'tblw';
+    t.parentNode.insertBefore(w, t); w.appendChild(t);
+    const arrow = document.createElement('button'); arrow.className = 'sarrow'; arrow.type = 'button'; arrow.setAttribute('aria-label', 'เลื่อนตารางไปทางขวา'); arrow.textContent = '›';
+    const bar = document.createElement('div'); bar.className = 'sbar'; bar.innerHTML = '<i></i>';
+    const hint = document.createElement('div'); hint.className = 'shint'; hint.textContent = '‹ เลื่อนตารางซ้าย–ขวาเพื่อดูคอลัมน์ที่เหลือ ›';
+    w.append(arrow, bar, hint);
+    arrow.onclick = () => t.scrollBy({ left: t.clientWidth * 0.7, behavior: 'smooth' });
+    const upd = () => {
+      const over = t.scrollWidth > t.clientWidth + 1, max = t.scrollWidth - t.clientWidth, x = t.scrollLeft;
+      w.classList.toggle('over', over);
+      arrow.style.display = over && x < max - 2 ? '' : 'none';
+      const thumb = bar.firstChild; thumb.style.width = (t.clientWidth / t.scrollWidth * 100) + '%'; thumb.style.marginLeft = (max > 0 ? x / t.scrollWidth * 100 : 0) + '%';
+    };
+    t.addEventListener('scroll', upd, { passive: true }); upd(); setTimeout(upd, 300);
+  });
+}
+addEventListener('resize', () => document.querySelectorAll('#app .tbl').forEach(t => t.dispatchEvent(new Event('scroll'))));
 function render() {
   const chip = ([k, n]) => `<button class="chip" data-page="${k}" aria-pressed="${S.page === k}">${n}</button>`;
   $('#nav').innerHTML = `<div class="navrow">${PAGES.filter(p => MAIN.includes(p[0])).map(chip).join('')}</div><div class="navrow">${PAGES.filter(p => !MAIN.includes(p[0])).map(chip).join('')}</div>`;
@@ -350,6 +370,7 @@ function render() {
   }
   const foot = S.page !== 'settings' && M ? `<div class="foot"><span class="mute">ข้อมูลถึง ${thdy(M.q.last)} · v${VERSION}</span><button id="refresh">รีเฟรช</button></div>` : '';
   $('#app').innerHTML = foot + html;
+  markScroll();
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
