@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '7';
+const VERSION = '8';
 const C = window.SolarCalc;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,7 +19,7 @@ const store = {
 const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 3500); };
 document.documentElement.dataset.theme = store.get('theme') || 'auto';
 
-const PAGES = [['home', 'ความคุ้มค่า'], ['avg', 'ค่าเฉลี่ย'], ['daily', 'รายวัน'], ['panels', 'แผง'], ['events', 'ก่อน/หลัง'], ['whatif', 'ฉากทัศน์'], ['bills', 'บิล PEA'], ['quality', 'ข้อมูล'], ['settings', '⚙︎']];
+const PAGES = [['home', 'ความคุ้มค่า'], ['avg', 'สรุปรายช่วง'], ['daily', 'รายวัน'], ['panels', 'แผง'], ['events', 'ก่อน/หลัง'], ['whatif', 'ฉากทัศน์'], ['bills', 'บิล PEA'], ['quality', 'ข้อมูล'], ['settings', '⚙︎']];
 const S = { page: store.get('page') || 'home', cfg: store.get('cfg') || { url: '', key: '' }, raw: store.get('cache'), avgKind: store.get('avgKind') || 'cycle', dayRange: 30, wi: store.get('whatif') || null };
 
 // ---------- ข้อมูล ----------
@@ -253,11 +253,11 @@ pageFns.avg = () => {
   const actRows = G.map((g, i) => {
     const k = costOf(g), p = G[i - 1], pk = p ? costOf(p) : null, ch = pk && full(g) && full(p) && pk.a ? (k.a / pk.a - 1) * 100 : NaN;
     const pl = S.avgKind === 'cycle' && pea(g) !== '–' ? `<div class="mute" style="font-size:12px">บิล PEA ${pea(g).replace(' <span class="tag', '<br><span class="tag')}</div>` : '';
-    return `<tr class="${full(g) ? '' : 'partial'}"><td>${lab(g)}${full(g) ? '' : ` <span class="tag">${g.n}/${g.days}</span>`}${pl}</td><td>${nf(k.a, 2)}${Number.isFinite(ch) ? `<div class="mute ${cls(-ch)}" style="font-size:12px">${sgn(ch, 0)}%</div>` : ''}</td><td>${nf(k.n, 2)}</td><td class="good">${nf(k.n - k.a, 2)}</td></tr>`;
+    return `<tr class="${full(g) ? '' : 'partial'}"><td>${lab(g)}${full(g) ? '' : ` <span class="tag">${g.n}/${g.days}</span>`}${pl}</td><td>${nf(k.a, 2)}${Number.isFinite(ch) ? `<div class="mute ${cls(-ch)}" style="font-size:12px">${sgn(ch, 0)}%</div>` : ''}</td><td>${nf(k.n, 2)}</td><td class="good">${nf(k.n - k.a, 2)}</td></tr><tr class="${full(g) ? '' : 'partial'}"><td colspan="4" class="mute" style="font-size:12px;text-align:left;padding-top:0;white-space:normal;max-width:0">ผลิต <b>${nf(g.solarT, 1)}</b> · ใช้ไฟ <b>${nf(g.homeT, 1)}</b> · ซื้อ <b>${nf(g.impT, 1)}</b> kWh · ใช้โซลาร์แทน <b>${nf(g.selfPct, 0)}%</b></td></tr>`;
   }).join('');
   const actCard = `<div class="card"><h2>ค่าไฟตามจริง รวมทั้งช่วง (บาท)</h2>
     <div class="tbl"><table style="font-size:14px"><tr><th>ช่วง</th><th>มีโซลาร์</th><th>ไม่มีโซลาร์</th><th>ประหยัด</th></tr>${actRows}</table></div>
-    <div class="mute">${S.avgKind === 'cycle' ? 'คิดจากหน่วยที่ซื้อจริงถึงวันล่าสุดของรอบ ตามขั้นบันไดจริง รวมค่าบริการ Ft VAT ไม่ขยายเป็นทั้งรอบ · "บิล PEA" (บรรทัดเล็กใต้ชื่อรอบ) = ยอดบิลจริงจากแท็บ PEA_Bills ครอบคลุมวันก่อนเริ่มระบบ (ก่อน 27 ต.ค.) ที่แอปไม่มีข้อมูล จึงเทียบตรงกับคอลัมน์ซ้ายไม่ได้' : 'ปันค่าไฟรายวันตามขั้นบันไดสะสมของรอบบิลที่วันนั้นอยู่ + ปันค่าบริการเท่ากันทุกวัน แล้วรวมเป็น' + (S.avgKind === 'month' ? 'เดือนปฏิทิน' : 'สัปดาห์ (จันทร์–อาทิตย์)') + ' เดือน/สัปดาห์ที่คาบเกี่ยวสองรอบบิลจึงรวมสองอัตราสะสม ไม่ใช่ยอดบิลที่ PEA ออกจริง'} · แถวสีจาง = ข้อมูลยังไม่ครบช่วง (n/วัน) ยอดน้อยกว่าความจริง เทียบกับช่วงอื่นตรงๆ ไม่ได้ · % ข้างยอดมีโซลาร์ = เทียบช่วงก่อนหน้าเมื่อครบทั้งคู่</div></div>
+    <div class="mute">${S.avgKind === 'cycle' ? 'คิดจากหน่วยที่ซื้อจริงถึงวันล่าสุดของรอบ ตามขั้นบันไดจริง รวมค่าบริการ Ft VAT ไม่ขยายเป็นทั้งรอบ · "บิล PEA" (บรรทัดเล็กใต้ชื่อรอบ) = ยอดบิลจริงจากแท็บ PEA_Bills ครอบคลุมวันก่อนเริ่มระบบ (ก่อน 27 ต.ค.) ที่แอปไม่มีข้อมูล จึงเทียบตรงกับคอลัมน์ซ้ายไม่ได้' : 'ปันค่าไฟรายวันตามขั้นบันไดสะสมของรอบบิลที่วันนั้นอยู่ + ปันค่าบริการเท่ากันทุกวัน แล้วรวมเป็น' + (S.avgKind === 'month' ? 'เดือนปฏิทิน' : 'สัปดาห์ (จันทร์–อาทิตย์)') + ' เดือน/สัปดาห์ที่คาบเกี่ยวสองรอบบิลจึงรวมสองอัตราสะสม ไม่ใช่ยอดบิลที่ PEA ออกจริง'} ${zeroExport() ? ' · ผลิต = หน่วยที่แผงผลิตจริงแต่ถูกจำกัดตามโหลดบ้าน (Zero Export) ไม่ใช่กำลังสูงสุดของแผง' : ''} · แถวสีจาง = ข้อมูลยังไม่ครบช่วง (n/วัน) ยอดน้อยกว่าความจริง เทียบกับช่วงอื่นตรงๆ ไม่ได้ · % ข้างยอดมีโซลาร์ = เทียบช่วงก่อนหน้าเมื่อครบทั้งคู่</div></div>
   <div class="card"><h2>ค่าไฟรวมต่อช่วง (บาท)</h2>${bars({ labels: G.map(lab), series: [{ name: 'ไม่มีโซลาร์', color: 'var(--mute)', values: G.map(g => costOf(g).n) }, { name: 'มีโซลาร์', color: 'var(--sun)', values: G.map(g => costOf(g).a) }], fmt: v => nf(v, 0) })}</div>`;
   const actCardHtml = actCard;
   return `<div class="seg">${kinds.map(([k, n]) => `<button class="chip" data-avg="${k}" aria-pressed="${S.avgKind === k}">${n}</button>`).join('')}</div>
