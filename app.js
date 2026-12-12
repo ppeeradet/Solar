@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '5';
+const VERSION = '6';
 const C = window.SolarCalc;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -211,7 +211,6 @@ pageFns.home = () => {
     </div>
     ${noteFirstCycle(c)}
   </div>
-  ${threeCard(c)}
   ${forecastCard(c)}
   <div class="card">
     <h2>${zeroExport() ? 'ต้องใช้โซลาร์ทดแทนไฟบ้านเท่าไรถึงคุ้ม' : 'ต้องผลิตเท่าไรถึงคุ้ม'}</h2>
@@ -349,7 +348,7 @@ pageFns.bills = () => {
   const bc = C.billCheck(S.raw, M.rows);
   const T = { real: '<span class="tag good">อ่านจริง</span>', estimated: '<span class="tag warn">ประเมิน</span>', faulty: '<span class="tag bad">มิเตอร์เสีย</span>' };
   const t = M.cur.tariff;
-  return `<div class="card"><h2>บิล PEA</h2><div class="tbl"><table><tr><th>บิล</th><th>จดหน่วย</th><th>หน่วยซื้อ</th><th>ยอดบิล</th><th>เครื่องคิดเลข</th><th>แอปซื้อ (kWh)</th><th>สถานะ</th></tr>
+  return `${threeCard(M.cur)}<div class="card"><h2>บิล PEA</h2><div class="tbl"><table><tr><th>บิล</th><th>จดหน่วย</th><th>หน่วยซื้อ</th><th>ยอดบิล</th><th>เครื่องคิดเลข</th><th>แอปซื้อ (kWh)</th><th>สถานะ</th></tr>
     ${[...bc].reverse().map(b => `<tr><td>${thm(b.month + '-01')}</td><td>${thd(b.read)}</td><td>${nf(b.imp)}</td><td>${b.amount != null ? nf(b.amount, 2) : '–'}</td><td>${b.calc ? nf(b.calc.total, 2) + (b.calcDiff != null ? (Math.abs(b.calcDiff) < 0.05 ? ' <span class="good">✓</span>' : ` <span class="bad">${sgn(b.calcDiff, 2)}</span>`) : '') : '–'}</td><td>${b.appImp != null ? nf(b.appImp, 0) + ` <span class="mute">(${b.covered}/${b.days} วัน)</span>` + (b.appDiffPct != null ? ` <span class="${Math.abs(b.appDiffPct) > 5 ? 'bad' : 'good'}">${sgn(b.appDiffPct, 1)}%</span>` : '') : '–'}</td><td>${T[b.type] || esc(b.type)}</td></tr>`).join('')}
   </table></div>
   <div class="mute">"เครื่องคิดเลข" = ค่าไฟที่แอปนี้คำนวณจากหน่วยในบิล ✓ = ตรงกับบิลจริง (ใช้ยืนยันว่าตั้งอัตราถูก) · "แอปซื้อ" = ผลรวม Net Grid จาก BlueRing ในช่วงเดียวกัน เทียบได้เมื่อครบทุกวันและบิลอ่านจากมิเตอร์จริง</div>
