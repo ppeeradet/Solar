@@ -9,6 +9,8 @@ const quant = (a, q) => {
   const s = [...a].sort((x, y) => x - y), p = (s.length - 1) * q, i = Math.floor(p);
   return s[i] + (s[Math.min(i + 1, s.length - 1)] - s[i]) * (p - i);
 };
+// มัธยฐาน: ใช้แทน mean กับ kWh/วัน (ทนวันฝน/วันระบบมีปัญหา) — ยอดรวมเงินและการคูณเป็นยอดรวมรอบยังใช้ผลรวม/mean
+const median = a => quant(a, .5);
 
 // ---- วันที่ (ใช้สตริง yyyy-mm-dd เสมอ คำนวณแบบ UTC ไม่โดน timezone) ----
 const D = s => new Date(s + 'T00:00:00Z');
@@ -220,6 +222,9 @@ function summarize(rs, extra) {
   return { ...extra, n, solar: solar / n, home: home / n, imp: tot('imp') / n, exp: tot('exp') / n,
     selfPct: home ? (home - tot('imp')) / home * 100 : NaN, // ถ่วงน้ำหนักด้วยปริมาณจริง
     yieldKwp: mean(rs.map(r => r.solar / r.kwp)),
+    // มัธยฐานรายวัน (kWh/วัน) ใช้แสดงแทนค่าเฉลี่ย; ฟิลด์เฉลี่ยด้านบนคงไว้ เพราะใช้คูณเป็นยอดรวม
+    solarMed: median(rs.map(r => r.solar)), homeMed: median(rs.map(r => r.home)), impMed: median(rs.map(r => r.imp)),
+    expMed: median(rs.map(r => r.exp)), yieldMed: median(rs.map(r => r.solar / r.kwp)),
     saving: tot('saving') / n, income: tot('income') / n, fee: tot('fee') / n, net: tot('net') / n,
     impT: tot('imp'), homeT: tot('home'), solarT: tot('solar'), cost: tot('costA') || 0, costNo: tot('costN') || 0 };
 }
@@ -235,14 +240,16 @@ function stats(vals, beSolar) {
   const s = vals.map(r => r.solar);
   const best = vals.reduce((a, b) => b.solar > a.solar ? b : a, vals[0]);
   const worst = vals.reduce((a, b) => b.solar < a.solar ? b : a, vals[0]);
-  return { n: s.length, mean: mean(s), median: quant(s, .5), p25: quant(s, .25), p75: quant(s, .75), best, worst,
+  return { n: s.length, mean: mean(s), median: median(s), p25: quant(s, .25), p75: quant(s, .75), best, worst,
+    max: best, min: worst, iqr: quant(s, .75) - quant(s, .25), small: s.length < 15,
     daysAtBE: beSolar ? s.filter(x => x >= beSolar).length : null };
 }
 
 // ---- แผง ----
 function panelAnalysis(rows, mapping, threshold = 15, streak = 3) {
   const P = 8, days = rows.filter(r => r.panels && r.panels.filter(x => x != null).length === P);
-  const norm = days.map(r => { const m = mean(r.panels); return { date: r.date, m, dev: r.panels.map(x => m > 0 ? (x / m - 1) * 100 : 0) }; });
+  // ฐานเทียบ = มัธยฐานของ 8 แผงในวันนั้น (ถ้า 2 แผงเสียพร้อมกัน ฐานไม่ถูกดึงลงเหมือน mean)
+  const norm = days.map(r => { const m = median(r.panels); return { date: r.date, m, dev: r.panels.map(x => m > 0 ? (x / m - 1) * 100 : 0) }; });
   const panels = [];
   for (let i = 0; i < P; i++) {
     const devs = norm.filter(x => x.m >= 100).map(x => x.dev[i]); // ตัดวันที่แทบไม่มีแดดออก (เฉลี่ยต่อแผง < 100 Wh)
@@ -251,7 +258,7 @@ function panelAnalysis(rows, mapping, threshold = 15, streak = 3) {
     for (const x of norm) { if (x.m >= 100 && x.dev[i] < -threshold) { run++; if (run > maxRun) maxRun = run; if (run >= streak) alert = x.date; } else run = 0; }
     const lowDays = norm.filter(x => x.m >= 100 && x.dev[i] < -threshold).map(x => ({ date: x.date, dev: x.dev[i] }));
     panels.push({ i, id: mapping[i] ? mapping[i].id : 'Panel ' + (i + 1), inv: mapping[i] ? mapping[i].inv : '', ch: mapping[i] ? mapping[i].ch : '',
-      total, avgWh: total * 1000 / (days.length || 1), meanDev: mean(devs), minDev: Math.min(...devs), lowDays, maxRun, alert, recent: norm.slice(-14).map(x => x.dev[i]) });
+      total, avgWh: total * 1000 / (days.length || 1), meanDev: mean(devs), medDev: median(devs), minDev: Math.min(...devs), lowDays, maxRun, alert, recent: norm.slice(-14).map(x => x.dev[i]) });
   }
   return { days: days.length, panels, norm };
 }
@@ -274,7 +281,10 @@ function quality(rows, today) {
   }
   const last = rows[rows.length - 1];
   const lag = today ? diffDays(last.date, today) : 0;
-  return { first: rows[0].date, last: last.date, lag, lastCollected: last.chartTime || last.arrayTime, missing, issues };
+  // ส่วนต่าง |Home − Array| เป็น % ของ Home: มัธยฐานบอกระดับปกติ ค่าสูงสุดบอกวันที่แย่สุด
+  const dd = rows.filter(r => r.array != null && r.solar > 0.5).map(r => Math.abs((r.solar - r.array) / r.solar * 100));
+  const diff = dd.length ? { n: dd.length, median: median(dd), max: Math.max(...dd), over3: dd.filter(x => x > 3).length } : null;
+  return { first: rows[0].date, last: last.date, lag, lastCollected: last.chartTime || last.arrayTime, missing, issues, diff };
 }
 
 // ---- ก่อน/หลังเหตุการณ์ ----
@@ -335,6 +345,6 @@ function billCheck(data, rows) {
   });
 }
 
-const api = { r2, sum, mean, quant, D, S, addDays, diffDays, addMonths, configAt, configEvents, tariffAt, bill, marginalRate, cycleOf, prepare, cycles, breakEven, dailyValue, groupBy, summarize, rolling, stats, panelAnalysis, quality, forecast, cashFeeOf, varCost, beforeAfter, scenario, billCheck };
+const api = { r2, sum, mean, median, quant, D, S, addDays, diffDays, addMonths, configAt, configEvents, tariffAt, bill, marginalRate, cycleOf, prepare, cycles, breakEven, dailyValue, groupBy, summarize, rolling, stats, panelAnalysis, quality, forecast, cashFeeOf, varCost, beforeAfter, scenario, billCheck };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SolarCalc = api;
 })(this);
