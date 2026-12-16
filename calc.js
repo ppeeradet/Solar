@@ -147,7 +147,7 @@ function nightDay(list) {
 }
 // ---- พฤติกรรมการใช้ไฟ ----
 // ช่วงเวลาของวัน (นาทีจากเที่ยงคืน) ค่าแต่ละรอบอ่านถูกจัดเข้าช่วงตามกึ่งกลางของช่วงอ่าน
-const PERIODS = [['ดึก', 0, 240], ['เช้ามืด', 240, 480], ['เช้า', 480, 720], ['บ่าย', 720, 960], ['ค่ำ', 960, 1200], ['กลางคืน', 1200, 1440]];
+const PERIODS = [['หลังเที่ยงคืน', 0, 240], ['เช้ามืด', 240, 480], ['เช้า', 480, 720], ['บ่าย', 720, 960], ['ค่ำ', 960, 1200], ['ก่อนนอน', 1200, 1440]];
 function periodUse(list) {
   const days = {};
   for (const r of uniqueIntervals(list)) {
@@ -179,14 +179,6 @@ function usageStats(rows) {
   return { n: rows.length, home: sum(h), solar: sum(rows.map(r => r.solar)), homeAvg: mean(h), homeMed: median(h), solarAvg: mean(rows.map(r => r.solar)),
     max: by((x, y) => x > y), min: by((x, y) => x < y) };
 }
-function byWeekday(rows) {
-  const names = ['จันทร์', 'อังคาร', 'พุธ', 'พฤหัส', 'ศุกร์', 'เสาร์', 'อาทิตย์'];
-  return names.map((name, i) => {
-    const rs = rows.filter(r => (D(r.date).getUTCDay() + 6) % 7 === i);
-    return { name, n: rs.length, home: rs.length ? mean(rs.map(r => r.home)) : null, solar: rs.length ? mean(rs.map(r => r.solar)) : null };
-  });
-}
-
 // เทียบ MacroDroid (หลัก) กับ Dell รายวัน
 function crossCheck(data) {
   const md = {};
@@ -477,6 +469,6 @@ function billCheck(data, rows) {
   });
 }
 
-const api = { PERIODS, periodUse, usageStats, byWeekday, FULL_DAY_MIN, gridSigned, sunTimes, dellDays, nightDay, crossCheck, lastRead, staleMinutes, r2, sum, mean, median, quant, D, S, addDays, diffDays, addMonths, configAt, configEvents, tariffAt, bill, marginalRate, cycleOf, prepare, cycles, breakEven, dailyValue, groupBy, summarize, rolling, stats, panelAnalysis, quality, forecast, cashFeeOf, varCost, beforeAfter, scenario, billCheck };
+const api = { PERIODS, periodUse, usageStats, FULL_DAY_MIN, gridSigned, sunTimes, dellDays, nightDay, crossCheck, lastRead, staleMinutes, r2, sum, mean, median, quant, D, S, addDays, diffDays, addMonths, configAt, configEvents, tariffAt, bill, marginalRate, cycleOf, prepare, cycles, breakEven, dailyValue, groupBy, summarize, rolling, stats, panelAnalysis, quality, forecast, cashFeeOf, varCost, beforeAfter, scenario, billCheck };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SolarCalc = api;
 })(this);
