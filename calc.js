@@ -166,10 +166,10 @@ function periodUse(list) {
     const cells = Object.values(days).map(d => d[i]).filter(c => c.min > 0);
     const full = cells.filter(c => c.min >= (to - from) * 0.85);
     const peaks = cells.map(c => c.peak).filter(x => x != null);
-    return { label, from, to, total: sum(cells.map(c => c.use)), imp: sum(cells.map(c => c.imp)), fullDays: full.length,
+    return { label, from, to, min: sum(cells.map(c => c.min)), total: sum(cells.map(c => c.use)), imp: sum(cells.map(c => c.imp)), fullDays: full.length,
       avg: full.length ? mean(full.map(c => c.use)) : null, peak: peaks.length ? Math.max(...peaks) : null };
   });
-  const byDay = Object.keys(days).sort().map(date => ({ date, cells: days[date].map((c, i) => ({ use: c.min ? c.use : null, full: c.min >= (PERIODS[i][2] - PERIODS[i][1]) * 0.85 })) }));
+  const byDay = Object.keys(days).sort().map(date => ({ date, cells: days[date].map((c, i) => ({ use: c.min ? c.use : null, kw: c.min ? c.use * 60 / c.min : null, full: c.min >= (PERIODS[i][2] - PERIODS[i][1]) * 0.85 })) }));
   return { periods, byDay };
 }
 // สรุปรายวันจากแถว Daily_Data
