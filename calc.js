@@ -79,10 +79,93 @@ function cycleOf(date, readDay) {
   return { start, end, key: start, label: end.slice(0, 7), days: diffDays(start, end) + 1 };
 }
 
+// ---- ข้อมูล Dell ทุก 15 นาที ----
+// พลังงานช่วง = กำลังไฟ ณ เวลาอ่าน × interval_min จึงเป็น "ค่าประมาณ" ไม่ใช่ค่ามิเตอร์
+const FULL_DAY_MIN = 1380;            // ครอบคลุมอย่างน้อย 23 ชม. จึงถือว่าครบวัน
+const SITE_LAT = 18.8, SITE_LON = 99.0; // ระดับเมือง (เชียงใหม่) ใช้หาเวลาพระอาทิตย์ขึ้น/ตก
+const GOOD_FLAGS = ['ok', 'midnight'];
+function gridSigned(r) { // + ซื้อ, − ขาย, null = ไม่รู้ทิศ
+  if (r.gridW == null) return null;
+  const w = Math.abs(r.gridW);
+  if (r.dir === 'sell') return -w;
+  if (r.dir === 'buy') return w;
+  if (r.gridW < 0) return r.gridW;
+  return w === 0 ? 0 : null;
+}
+// เวลาพระอาทิตย์ขึ้น/ตก (นาทีจากเที่ยงคืน เวลาไทย) สูตรประมาณของ NOAA
+function sunTimes(date, lat = SITE_LAT, lon = SITE_LON, tz = 7) {
+  const n = diffDays(date.slice(0, 4) + '-01-01', date) + 1, g = 2 * Math.PI / 365 * (n - 1), rad = Math.PI / 180;
+  const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const ha = Math.acos(Math.cos(90.833 * rad) / (Math.cos(lat * rad) * Math.cos(dec)) - Math.tan(lat * rad) * Math.tan(dec)) / rad;
+  const noon = 720 - 4 * lon - eq + tz * 60;
+  return { rise: noon - 4 * ha, set: noon + 4 * ha };
+}
+const goodInterval = r => r.status === 'ok' && GOOD_FLAGS.includes(r.flag) && r.min > 0 && r.min <= 60;
+function uniqueIntervals(list) {
+  const m = new Map();
+  for (const r of list || []) m.set(r.at, r);
+  return [...m.values()].sort((a, b) => a.at.localeCompare(b.at));
+}
+// ซื้อ/ขายรายวันจากค่าทุก 15 นาที
+function dellDays(list) {
+  const out = {};
+  for (const r of uniqueIntervals(list)) {
+    const d = out[r.date] || (out[r.date] = { date: r.date, imp: 0, exp: 0, min: 0, used: 0, skipped: 0, full: false });
+    const g = gridSigned(r);
+    if (!goodInterval(r) || g == null) { d.skipped++; continue; }
+    const kwh = Math.abs(g) * r.min / 60000;
+    if (g > 0) d.imp += kwh; else d.exp += kwh;
+    d.min += r.min; d.used++;
+  }
+  for (const k in out) out[k].full = out[k].min >= FULL_DAY_MIN;
+  return out;
+}
+// กลางคืน (ตก → ขึ้นของวันถัดไป) และไฟเหลือช่วงกลางวัน (ขายออก) ต่อวัน
+function nightDay(list) {
+  const out = {};
+  const get = date => out[date] || (out[date] = { date, night: 0, nightMin: 0, surplus: 0, dayMin: 0 });
+  for (const r of uniqueIntervals(list)) {
+    const g = gridSigned(r);
+    if (!goodInterval(r)) continue;
+    const t = +r.at.slice(11, 13) * 60 + +r.at.slice(14, 16) - r.min / 2; // กลางช่วง
+    const sun = sunTimes(r.date);
+    if (t >= sun.rise && t < sun.set) {
+      if (g == null) continue;
+      const d = get(r.date); d.dayMin += r.min; if (g < 0) d.surplus += -g * r.min / 60000;
+    } else {
+      const d = get(t < sun.rise ? addDays(r.date, -1) : r.date);
+      const use = r.flag === 'ok' && r.dc != null ? r.dc : r.homeW != null ? r.homeW * r.min / 60000 : null;
+      if (use == null) continue;
+      d.night += use; d.nightMin += r.min;
+    }
+  }
+  return Object.values(out).map(d => {
+    const s = sunTimes(d.date), dayLen = s.set - s.rise, nightLen = 1440 - s.set + sunTimes(addDays(d.date, 1)).rise;
+    return { ...d, nightFull: d.nightMin >= nightLen * 0.9, dayFull: d.dayMin >= dayLen * 0.9 };
+  }).sort((a, b) => a.date.localeCompare(b.date));
+}
+// เทียบ MacroDroid (หลัก) กับ Dell รายวัน
+function crossCheck(data) {
+  const md = {};
+  for (const r of data.daily || []) if (!md[r.date]) md[r.date] = r;
+  return [...(data.dellDaily || [])].sort((a, b) => a.date.localeCompare(b.date)).map(d => {
+    const m = md[d.date] || {}, diff = (a, b) => a != null && b != null ? r2(a - b) : null;
+    return { date: d.date, mdSolar: m.solar ?? null, dellSolar: d.solar, dSolar: diff(d.solar, m.solar), mdHome: m.home ?? null, dellHome: d.home, dHome: diff(d.home, m.home), quality: d.quality };
+  });
+}
+function lastRead(list) {
+  let best = null, t = -Infinity;
+  for (const r of list || []) { const x = Date.parse(r.at); if (x > t) { t = x; best = r.at; } }
+  return best;
+}
+const staleMinutes = (at, now) => at ? (now - Date.parse(at)) / 60000 : null;
+
 // ---- เตรียมแถวรายวัน ----
 function prepare(data) {
   const extra = {};
   for (const e of data.extra || []) extra[e.date] = e;
+  const dell = dellDays(data.dellInterval);
   const seen = new Set();
   const rows = [];
   for (const r of [...data.daily].sort((a, b) => a.date.localeCompare(b.date))) {
@@ -90,11 +173,14 @@ function prepare(data) {
     seen.add(r.date);
     const e = extra[r.date] || {};
     const expOn = Number(configAt(data.config, 'export_enabled', r.date, 0)) === 1;
-    const exp = expOn && e.exp != null ? e.exp : 0;
-    const imp = e.imp != null ? e.imp : Math.max(0, r.grid != null ? r.grid : r.home - r.solar);
+    const dl = dell[r.date] || null, useDell = !!(dl && dl.full);
+    const expPhys = e.exp != null ? e.exp : useDell ? dl.exp : 0; // ไฟที่ไหลออกจริง ไม่ว่าจะได้เงินหรือไม่
+    const exp = expOn ? expPhys : 0;                              // ส่วนที่นับรายได้
+    const imp = e.imp != null ? e.imp : useDell ? Math.min(dl.imp, r.home) : Math.max(0, r.grid != null ? r.grid : r.home - r.solar);
     const bchg = e.bchg || 0, bdis = e.bdis || 0;
-    rows.push({ ...r, imp, exp, bchg, bdis, soc: e.soc ?? null, hasExtra: e.imp != null || e.exp != null,
-      selfUsed: Math.max(0, r.solar - exp - bchg),
+    const impSrc = e.imp != null ? 'extra' : useDell ? 'dell' : 'net';
+    rows.push({ ...r, imp, exp, expPhys, impSrc, expKnown: e.exp != null || useDell, dell: dl, bchg, bdis, soc: e.soc ?? null, hasExtra: e.imp != null || e.exp != null,
+      selfUsed: Math.max(0, r.solar - expPhys - bchg),
       kwp: Number(configAt(data.config, 'system_kwp', r.date, 4.2)) });
   }
   return rows;
@@ -247,7 +333,11 @@ function stats(vals, beSolar) {
 
 // ---- แผง ----
 function panelAnalysis(rows, mapping, threshold = 15, streak = 3) {
-  const P = 8, days = rows.filter(r => r.panels && r.panels.filter(x => x != null).length === P);
+  const P = 8, complete = rows.filter(r => r.panels && r.panels.filter(x => x != null).length === P);
+  // ตัดวันที่ผลรวมแผงต่างจาก Solar เกิน 0.2 kWh (หน้า Array เก็บไม่ครบ)
+  const gap = r => r.solar - sum(r.panels) / 1000, bad = r => Math.abs(gap(r)) > 0.2 + 1e-9;
+  const days = complete.filter(r => !bad(r));
+  const excluded = complete.filter(bad).map(r => ({ date: r.date, solar: r.solar, panelSum: r2(sum(r.panels) / 1000), diff: r2(gap(r)) }));
   // ฐานเทียบ = มัธยฐานของ 8 แผงในวันนั้น (ถ้า 2 แผงเสียพร้อมกัน ฐานไม่ถูกดึงลงเหมือน mean)
   const norm = days.map(r => { const m = median(r.panels); return { date: r.date, m, dev: r.panels.map(x => m > 0 ? (x / m - 1) * 100 : 0) }; });
   const panels = [];
@@ -258,9 +348,9 @@ function panelAnalysis(rows, mapping, threshold = 15, streak = 3) {
     for (const x of norm) { if (x.m >= 100 && x.dev[i] < -threshold) { run++; if (run > maxRun) maxRun = run; if (run >= streak) alert = x.date; } else run = 0; }
     const lowDays = norm.filter(x => x.m >= 100 && x.dev[i] < -threshold).map(x => ({ date: x.date, dev: x.dev[i] }));
     panels.push({ i, id: mapping[i] ? mapping[i].id : 'Panel ' + (i + 1), inv: mapping[i] ? mapping[i].inv : '', ch: mapping[i] ? mapping[i].ch : '',
-      total, avgWh: total * 1000 / (days.length || 1), meanDev: mean(devs), medDev: median(devs), minDev: Math.min(...devs), lowDays, maxRun, alert, recent: norm.slice(-14).map(x => x.dev[i]) });
+      total, avgWh: total * 1000 / (days.length || 1), meanDev: mean(devs), medDev: median(devs), minDev: devs.length ? Math.min(...devs) : NaN, lowDays, maxRun, alert, recent: norm.slice(-14).map(x => x.dev[i]) });
   }
-  return { days: days.length, panels, norm };
+  return { days: days.length, panels, norm, excluded };
 }
 
 // ---- คุณภาพข้อมูล ----
@@ -345,6 +435,6 @@ function billCheck(data, rows) {
   });
 }
 
-const api = { r2, sum, mean, median, quant, D, S, addDays, diffDays, addMonths, configAt, configEvents, tariffAt, bill, marginalRate, cycleOf, prepare, cycles, breakEven, dailyValue, groupBy, summarize, rolling, stats, panelAnalysis, quality, forecast, cashFeeOf, varCost, beforeAfter, scenario, billCheck };
+const api = { FULL_DAY_MIN, gridSigned, sunTimes, dellDays, nightDay, crossCheck, lastRead, staleMinutes, r2, sum, mean, median, quant, D, S, addDays, diffDays, addMonths, configAt, configEvents, tariffAt, bill, marginalRate, cycleOf, prepare, cycles, breakEven, dailyValue, groupBy, summarize, rolling, stats, panelAnalysis, quality, forecast, cashFeeOf, varCost, beforeAfter, scenario, billCheck };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SolarCalc = api;
 })(this);

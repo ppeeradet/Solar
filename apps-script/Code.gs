@@ -5,7 +5,9 @@
  *   SHEET_ID = ID ของ Sheet ข้อมูลรายวัน (ส่วนระหว่าง /d/ และ /edit ในลิงก์)
  *   APP_KEY  = รหัสที่ตั้งเอง ยาวอย่างน้อย 12 ตัว
  */
-var TABS = { daily: 'Daily_Data', extra: 'Daily_Extra', panels: 'Panel_Mapping', config: 'Config_History', tariff: 'Tariff_History', bills: 'PEA_Bills' };
+var TABS = { daily: 'Daily_Data', extra: 'Daily_Extra', panels: 'Panel_Mapping', config: 'Config_History', tariff: 'Tariff_History', bills: 'PEA_Bills', dellInterval: 'Dell_Interval', dellDaily: 'Dell_Daily' };
+/** ส่ง Dell_Interval ย้อนหลังไม่เกินกี่วัน (ประมาณ 96 แถว/วัน) กันข้อมูลใหญ่เกินที่เบราว์เซอร์เก็บได้ */
+var DELL_DAYS = 180;
 
 function doPost(e) {
   var out;
@@ -79,5 +81,15 @@ function load_() {
   var bills = rows_(ss, TABS.bills).filter(function (r) { return r.bill_month && day_(r.read_date); }).map(function (r) {
     return { month: String(r.bill_month).slice(0, 7), read: day_(r.read_date), imp: num_(r.import_units), exp: num_(r.export_units), amount: num_(r.amount_thb), income: num_(r.export_income_thb), type: String(r.reading_type || 'real'), note: String(r.note || '') };
   });
-  return { daily: daily, extra: extra, panels: panels, config: config, tariff: tariff, bills: bills, generated: new Date().toISOString() };
+  var since = Utilities.formatDate(new Date(Date.now() - DELL_DAYS * 864e5), ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd');
+  var dellInterval = rows_(ss, TABS.dellInterval).filter(function (r) { return day_(r.date) >= since && r.read_at; }).map(function (r) {
+    return {
+      at: String(r.read_at), date: day_(r.date), solarW: num_(r.solar_w), homeW: num_(r.home_w), gridW: num_(r.grid_w), dir: String(r.grid_dir || ''),
+      min: num_(r.interval_min), dc: num_(r.d_consumed_kwh), flag: String(r.delta_flag || ''), status: String(r.status || '')
+    };
+  });
+  var dellDaily = rows_(ss, TABS.dellDaily).filter(function (r) { return day_(r.date); }).map(function (r) {
+    return { date: day_(r.date), solar: num_(r.solar_produced_kwh), home: num_(r.home_usage_kwh), grid: num_(r.net_grid_kwh), array: num_(r.array_total_kwh), quality: String(r.quality || '') };
+  });
+  return { dellInterval: dellInterval, dellDaily: dellDaily, daily: daily, extra: extra, panels: panels, config: config, tariff: tariff, bills: bills, generated: new Date().toISOString() };
 }

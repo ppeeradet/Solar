@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '16';
+const VERSION = '17';
 const C = window.SolarCalc;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -25,7 +25,7 @@ const store = {
 const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 3500); };
 document.documentElement.dataset.theme = store.get('theme') || 'auto';
 
-const PAGES = [['home', 'ความคุ้มค่า'], ['avg', 'สรุปรายช่วง'], ['daily', 'รายวัน'], ['bills', 'บิล PEA'], ['panels', 'แผง'], ['events', 'ก่อน/หลัง'], ['whatif', 'ฉากทัศน์'], ['quality', 'ข้อมูล'], ['settings', '⚙︎']];
+const PAGES = [['home', 'ความคุ้มค่า'], ['avg', 'สรุปรายช่วง'], ['daily', 'รายวัน'], ['bills', 'บิล PEA'], ['panels', 'แผง'], ['events', 'ก่อน/หลัง'], ['whatif', 'ฉากทัศน์'], ['dell', 'Dell'], ['quality', 'ข้อมูล'], ['settings', '⚙︎']];
 const MAIN = ['home', 'avg', 'daily', 'bills']; // แถวบนของเมนู ที่เหลืออยู่แถวล่าง
 const S = { page: store.get('page') || 'home', cfg: store.get('cfg') || { url: '', key: '' }, raw: store.get('cache'), avgKind: store.get('avgKind') || 'cycle', dayRange: 30, wi: store.get('whatif') || null };
 
@@ -63,7 +63,16 @@ function noteFirstCycle(c) {
 }
 
 const zeroExport = () => Number(C.configAt(S.raw.config, 'export_enabled', M.today, 0)) !== 1;
-const hasExportData = () => M.rows.some(r => r.exp > 0);
+const hasExportData = () => M.rows.some(r => r.expPhys > 0);
+function dellStatus() {
+  if (!S.raw.dellInterval) return '<div class="alert">ยังไม่มีข้อมูล Dell: Apps Script ยังเป็นรุ่นเก่า ต้อง Deploy เวอร์ชันใหม่</div>';
+  const at = C.lastRead(S.raw.dellInterval), age = C.staleMinutes(at, Date.now());
+  if (at == null) return '<div class="alert bad">Dell_Interval ยังไม่มีข้อมูล</div>';
+  const stale = age > 30;
+  return `<div class="mute" style="margin:0 4px 10px">Dell อ่านล่าสุด <b class="${stale ? 'bad' : 'good'}">${thd(at.slice(0, 10))} ${at.slice(11, 16)} น. (${stale ? 'เก่ากว่า 30 นาที' : 'ปกติ'})</b></div>`;
+}
+const exportNote = () => zeroExport() && M.rows.concat([]).some(r => r.date >= C.addDays(M.today, -3) && r.grid < -0.3)
+  ? '<div class="alert bad">ข้อมูลช่วง 3 วันล่าสุดมีไฟไหลออกสุทธิ แต่ Config_History ยังตั้ง export_enabled = 0 (ยังไม่นับรายได้ขายไฟ) — ตรวจว่า Zero Export ยังเปิดอยู่หรือไม่</div>' : '';
 const zeBanner = () => zeroExport() ? '<div class="alert">โหมด Zero Export: ยอดผลิตถูกจำกัดให้เท่าโหลดบ้าน จึงสะท้อนไฟที่บ้านใช้ ไม่ใช่ศักยภาพของแผง — ห้ามสรุปว่าแผงผลิตต่ำ และใช้เลือกขนาดแบตเตอรี่ไม่ได้</div>' : '';
 function statusLine() {
   const q = M.q, ok = q.lag <= 1;
@@ -141,7 +150,9 @@ pageFns.home = () => {
   return `
   ${lag > 1 ? `<div class="alert bad">ข้อมูลล่าสุดคือ ${thd(M.q.last)} (ขาดไป ${lag - 1} วัน) — ตรวจ MacroDroid บน Redmi</div>` : ''}
   ${statusLine()}
+  ${dellStatus()}
   ${zeBanner()}
+  ${exportNote()}
   ${c.ftStale ? '<div class="alert">ค่า Ft ของรอบนี้ยังไม่ได้อัปเดตใน Tariff_History — ใช้ค่าล่าสุดไปก่อน</div>' : ''}
   <div class="card">
     <h2>รอบบิล ${thd(c.start)} – ${thd(c.end)} ${cycleBadge(c)}</h2>
@@ -227,8 +238,9 @@ pageFns.daily = () => {
     ${st.small ? `<div class="alert" style="margin-top:10px">มีข้อมูลแค่ ${st.n} วัน (น้อยกว่า 15) มัธยฐานและ P25–P75 ยังไม่นิ่ง</div>` : ''}<div class="row" style="margin-top:10px"><div class="mute">สูงสุด ${thdy(st.max.date)}: <b>${nf(st.max.solar, 2)}</b> kWh</div><div class="mute">ต่ำสุด ${thdy(st.min.date)}: <b>${nf(st.min.solar, 2)}</b> kWh</div></div><div class="mute">สูงสุด/ต่ำสุดเป็นค่าวันเดียว ไวต่อฝนและเหตุผิดปกติ${zeroExport() ? ' และช่วง Zero Export ถูกจำกัดตามโหลดบ้าน ไม่ใช่ศักยภาพของแผง' : ''} ใช้ดูขอบเขตเท่านั้น</div>
   </div>
   <div class="card"><h2>รายวัน</h2><div class="tbl"><table class="cp"><tr><th>วัน</th><th>ผลิต</th><th>ใช้</th><th>ซื้อ</th><th>จากโซลาร์</th><th>สุทธิ ฿</th><th>มธ. 7 วัน</th></tr>
-  ${v.map((x, i) => ({ x, m: ma[i] })).reverse().map(({ x, m }) => `<tr><td>${thd(x.date)}</td><td class="${qC(x.solar, st.p25, st.p75, true)}">${nf(x.solar, 2)}</td><td>${nf(x.home, 2)}</td><td class="${qC(x.imp, iq[0], iq[1], false)}">${nf(x.imp, 2)}</td><td class="${selfC((x.home - x.imp) / x.home * 100)}">${nf((x.home - x.imp) / x.home * 100, 0)}%</td><td class="${cls(x.net)}">${sgn(x.net, 1)}</td><td>${nf(m, 2)}</td></tr>`).join('')}</table></div>
+  ${v.map((x, i) => ({ x, m: ma[i] })).reverse().map(({ x, m }) => `<tr><td>${thd(x.date)}</td><td class="${qC(x.solar, st.p25, st.p75, true)}">${nf(x.solar, 2)}</td><td>${nf(x.home, 2)}</td><td class="${qC(x.imp, iq[0], iq[1], false)}">${nf(x.imp, 2)}${x.impSrc === 'dell' ? '†' : x.dell && !x.dell.full ? '*' : ''}</td><td class="${selfC((x.home - x.imp) / x.home * 100)}">${nf((x.home - x.imp) / x.home * 100, 0)}%</td><td class="${cls(x.net)}">${sgn(x.net, 1)}</td><td>${nf(m, 2)}</td></tr>`).join('')}</table></div>
   ${legend([['hg', 'ผลิต: กลุ่มสูงสุด 25% ของช่วงที่เลือก (≥ P75) · ซื้อ: กลุ่มต่ำสุด 25% (ซื้อน้อย = ดี) · จากโซลาร์ ≥ 50%'], ['hw', 'จากโซลาร์ 35–49%'], ['hb', 'ผลิต: กลุ่มต่ำสุด 25% (≤ P25) · ซื้อ: กลุ่มสูงสุด 25% · จากโซลาร์ < 35%']])}
+  <div class="mute">ซื้อ: † = ประมาณจากค่า Dell ทุก 15 นาที (ครบวัน) · * = Dell ไม่ครบวัน จึงใช้ค่า Net Grid ของ MacroDroid แทน · ไม่มีเครื่องหมาย = Net Grid ของแอป หรือ Daily_Extra ไม่ใช่หน่วยซื้อจาก PEA</div>
   <div class="mute">ผลิต/ซื้อ เทียบกับวันอื่นในช่วงที่เลือก (30/90 วัน/ทั้งหมด) สีจึงเปลี่ยนตามปุ่มด้านบน · ช่วง Zero Export ยอดผลิตถูกจำกัดตามโหลดบ้าน ผลิตต่ำ (สีแดง) ไม่ได้แปลว่าแผงมีปัญหา</div></div>`;
 };
 
@@ -236,6 +248,7 @@ pageFns.panels = () => {
   const pa = C.panelAnalysis(M.rows, S.raw.panels || []);
   const alerts = pa.panels.filter(p => p.alert);
   const invs = [...new Set(pa.panels.map(p => p.inv))];
+  const exHtml = pa.excluded.length ? `<div class="card"><h2>วันที่ตัดออก (${pa.excluded.length})</h2><div class="tbl"><table class="cp"><tr><th>วัน</th><th>Solar</th><th>รวม 8 แผง</th><th>ต่าง</th></tr>${[...pa.excluded].reverse().map(x => `<tr><td>${thd(x.date)}</td><td>${nf(x.solar, 2)}</td><td>${nf(x.panelSum, 2)}</td><td class="bad">${sgn(x.diff, 2)}</td></tr>`).join('')}</table></div><div class="mute">ผลรวมแผงต่างจาก Solar เกิน 0.2 kWh ไม่นำมาคิดยอดรวม ค่าเฉลี่ย หรือแจ้งเตือนแผง (ข้อมูลดิบในชีตไม่ถูกแก้)</div></div>` : '';
   return `${zeBanner()}${alerts.length ? alerts.map(p => `<div class="alert bad">${esc(p.id)} (${esc(p.inv)} ${esc(p.ch)}) ต่ำกว่ามัธยฐานของแผงทั้ง 8 เกิน 15% ติดกัน ${p.maxRun} วัน ล่าสุด ${thd(p.alert)} — ควรเช็กเงา/สิ่งสกปรก/แจ้ง BlueRing</div>`).join('') : '<div class="alert good">ไม่มีแผงที่ต่ำผิดปกติติดกัน 3 วันขึ้นไป</div>'}
   <div class="card"><h2>เทียบมัธยฐานของวันเดียวกัน</h2>
   <div class="tbl"><table class="cp"><tr><th>แผง</th><th>kWh รวม</th><th>Wh/วัน</th><th>เบี่ยง มธ.</th><th>ต่ำสุด</th></tr>
@@ -243,7 +256,28 @@ pageFns.panels = () => {
   </table></div>${legend([['hw', 'เบี่ยง มธ. −2 ถึง −5%: ต่ำกว่าเพื่อนเล็กน้อย (เฝ้าดู)'], ['hb', 'เบี่ยง มธ. ต่ำกว่า −5% · ต่ำสุดต่ำกว่า −15% (เกณฑ์เดียวกับแจ้งเตือนแผงผิดปกติ)']])}<div class="mute">kWh รวม = ${pa.days} วันที่มีข้อมูล · เทียบแต่ละแผงกับมัธยฐานของ 8 แผงในวันนั้น (ถ้ามี 2 แผงเสียพร้อมกัน ฐานเทียบไม่ถูกดึงลง) จึงตัดผลของวันเมฆมากออก · เบี่ยง มธ. = มัธยฐานของส่วนต่างข้ามวัน · ไม่นับวันที่มัธยฐานต่ำกว่า 100 Wh/แผง</div></div>
   <div class="card"><h2>ต่อไมโครอินเวอร์เตอร์</h2><div class="tbl"><table><tr><th>ตัว</th><th>รวม kWh</th><th>PV1</th><th>PV2</th></tr>
   ${invs.map(inv => { const ps = pa.panels.filter(p => p.inv === inv); return `<tr><td>${esc(inv)}</td><td>${nf(C.sum(ps.map(p => p.total)), 2)}</td>${ps.map(p => `<td>${nf(p.total, 2)}</td>`).join('')}</tr>`; }).join('')}
-  </table></div></div>`;
+  </table></div></div>${exHtml}`;
+};
+
+pageFns.dell = () => {
+  const full = d => d ? '' : ' <span class="tag warn">ไม่ครบ</span>';
+  const days = C.dellDays(S.raw.dellInterval), nd = C.nightDay(S.raw.dellInterval), x = C.crossCheck(S.raw);
+  const okNight = nd.filter(d => d.nightFull && d.dayFull);
+  const med = k => okNight.length ? nf(C.median(okNight.map(d => d[k])), 2) : '–';
+  const nightRows = [...nd].reverse().slice(0, 60).map(d => `<tr class="${d.nightFull && d.dayFull ? '' : 'partial'}"><td>${thd(d.date)}</td><td>${d.nightMin ? nf(d.night, 2) : '–'}${full(d.nightFull)}</td><td>${d.dayMin ? nf(d.surplus, 2) : '–'}${full(d.dayFull)}</td></tr>`).join('');
+  const buyRows = Object.values(days).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 60).map(d => `<tr class="${d.full ? '' : 'partial'}"><td>${thd(d.date)}</td><td>${nf(d.imp, 2)}</td><td>${nf(d.exp, 2)}</td><td>${nf(d.min / 60, 1)}${full(d.full)}</td></tr>`).join('');
+  const dif = v => v == null ? '<td>–</td>' : `<td class="${Math.abs(v) > 0.2 ? 'hb' : ''}">${sgn(v, 2)}</td>`;
+  const xRows = [...x].reverse().slice(0, 60).map(r => `<tr><td>${thd(r.date)}</td><td>${nf(r.mdSolar, 2)}</td><td>${nf(r.dellSolar, 2)}</td>${dif(r.dSolar)}</tr>` + subRow(4, `ใช้ไฟ MacroDroid <b>${nf(r.mdHome, 2)}</b> · Dell <b>${nf(r.dellHome, 2)}</b> · ต่าง <b class="${Math.abs(r.dHome) > 0.2 ? 'bad' : ''}">${sgn(r.dHome, 2)}</b> kWh`)).join('');
+  const none = '<div class="mute">ยังไม่มีข้อมูล</div>';
+  return `${dellStatus()}
+  <div class="card"><h2>ใช้ไฟกลางคืน และไฟเหลือกลางวัน (kWh)</h2>
+    ${nightRows ? `<div class="mute">มัธยฐานของวันที่ครบ (${okNight.length} วัน): กลางคืน <b>${med('night')}</b> · ไฟเหลือ <b>${med('surplus')}</b></div><div class="tbl"><table class="cp"><tr><th>วัน</th><th>กลางคืน</th><th>ไฟเหลือ</th></tr>${nightRows}</table></div>` : none}
+    ${okNight.length < 30 ? `<div class="alert" style="margin-top:8px">วันที่ครบมี ${okNight.length} วัน ยังไม่พอใช้เลือกขนาดแบตเตอรี่ (ควรมีอย่างน้อย 1–3 เดือน)</div>` : ''}
+    <div class="mute">กลางคืน = หลังพระอาทิตย์ตกของวันนั้นถึงพระอาทิตย์ขึ้นวันถัดไป · ไฟเหลือ = ไฟที่ไหลออกช่วงกลางวัน ถ้า Zero Export เปิดอยู่ ค่านี้จะใกล้ 0 และใช้เลือกขนาดแบตไม่ได้ · เป็นค่าประมาณจากการอ่านทุก 15 นาที</div></div>
+  <div class="card"><h2>ซื้อ/ขายรายวัน (kWh ประมาณ)</h2>${buyRows ? `<div class="tbl"><table class="cp"><tr><th>วัน</th><th>ซื้อ</th><th>ขาย</th><th>ครอบคลุม ชม.</th></tr>${buyRows}</table></div>` : none}
+    <div class="mute">กำลังไฟ grid × interval_min ข้ามแถวที่ status หรือ delta_flag ผิดปกติ · ครบวัน = อย่างน้อย ${C.FULL_DAY_MIN / 60} ชม. เฉพาะวันที่ครบจึงนำไปใช้แทน Net Grid</div></div>
+  <div class="card"><h2>เทียบ MacroDroid กับ Dell (ผลิต kWh)</h2>${xRows ? `<div class="tbl"><table class="cp"><tr><th>วัน</th><th>MacroDroid</th><th>Dell</th><th>ต่าง</th></tr>${xRows}</table></div>` : none}
+    <div class="mute">ต่าง = Dell − MacroDroid · สีแดงเมื่อเกิน 0.2 kWh · หน้าอื่นยังใช้ MacroDroid Daily_Data เป็นหลัก</div></div>`;
 };
 
 pageFns.events = () => {
@@ -271,27 +305,32 @@ pageFns.events = () => {
 
 pageFns.whatif = () => {
   const c = M.cur, r30 = C.rolling(M.vals, 30);
-  const d = Object.assign({ basis: '30', exportOn: 0, exportPerDay: 3, exportRate: 2.2, upgrade: 0, addSolar: +(r30.solar * 0.5).toFixed(1), addSelfShare: 50, fee: c.fee, batteryKwh: 0, batteryEff: 90, surplusPerDay: 3 }, S.wi || {});
+  const meas = M.rows.filter(r => r.expKnown && r.impSrc !== 'net').slice(-30);
+  const mAvg = k => C.mean(meas.map(r => r[k]));
+  const mExp = meas.length ? +mAvg('expPhys').toFixed(2) : null;
+  const d = Object.assign({ basis: meas.length ? 'measured' : '30', exportOn: 0, exportPerDay: mExp ?? 3, exportRate: 2.2, upgrade: 0, addSolar: +(r30.solar * 0.5).toFixed(1), addSelfShare: 50, fee: c.fee, batteryKwh: 0, batteryEff: 90, surplusPerDay: mExp ?? 3 }, S.wi || {});
   const batOff = !hasExportData();
-  const B = d.basis === 'cycle' ? { home: c.avg.home, solar: c.avg.solar, imp: c.avg.imp, exp: c.avg.exp } : { home: r30.home, solar: r30.solar, imp: r30.imp, exp: r30.exp };
+  const phys = rs => C.mean(rs.map(r => r.expPhys));
+  const B = d.basis === 'measured' && meas.length ? { home: mAvg('home'), solar: mAvg('solar'), imp: mAvg('imp'), exp: mAvg('expPhys') }
+    : d.basis === 'cycle' ? { home: c.avg.home, solar: c.avg.solar, imp: c.avg.imp, exp: phys(c.rows) } : { home: r30.home, solar: r30.solar, imp: r30.imp, exp: phys(M.vals.slice(-30)) };
   const now = C.scenario({ ...B, exportOn: c.proj.exp > 0, exportRate: c.expRate, fee: c.fee, days: 30 }, c.tariff);
   const sc = C.scenario({ ...B, exportOn: !!+d.exportOn, exportPerDay: +d.exportPerDay, exportRate: +d.exportRate, addSolar: +d.upgrade ? +d.addSolar : 0, addSelfShare: +d.addSelfShare / 100, batteryKwh: batOff ? 0 : +d.batteryKwh, batteryEff: +d.batteryEff / 100, surplusPerDay: +d.surplusPerDay, fee: +d.fee, days: 30 }, c.tariff);
   const inp = (k, label, step = 'any', hint = '') => `<div><label for="wi-${k}">${label}</label><input id="wi-${k}" data-wi="${k}" type="number" inputmode="decimal" step="${step}" value="${esc(d[k])}">${hint ? `<div class="mute">${hint}</div>` : ''}</div>`;
   const row = (n, a, b, dd = 0, good) => `<tr><td>${n}</td><td>${nf(a, dd)}</td><td>${nf(b, dd)}</td><td class="${good === undefined ? '' : cls(good ? b - a : a - b)}">${sgn(b - a, dd)}</td></tr>`;
   return `${zeBanner()}<div class="alert">เป็นการประมาณจากค่าเฉลี่ยรายวัน + สมมติฐานที่กรอก ไม่ใช่ข้อมูลวัด · คิดค่าไฟขั้นบันไดตามอัตราของรอบปัจจุบัน เดือนละ 30 วัน</div>
   <div class="card"><h2>สมมติฐาน</h2>
-    <label for="wi-basis">ฐานค่าเฉลี่ย</label><select id="wi-basis" data-wi="basis"><option value="30" ${d.basis === '30' ? 'selected' : ''}>30 วันล่าสุด</option><option value="cycle" ${d.basis === 'cycle' ? 'selected' : ''}>รอบบิลปัจจุบัน</option></select>
+    <label for="wi-basis">ฐานค่าเฉลี่ย</label><select id="wi-basis" data-wi="basis">${meas.length ? `<option value="measured" ${d.basis === 'measured' ? 'selected' : ''}>วันที่วัดซื้อ/ขายได้ (${meas.length} วัน)</option>` : ''}<option value="30" ${d.basis === '30' ? 'selected' : ''}>30 วันล่าสุด</option><option value="cycle" ${d.basis === 'cycle' ? 'selected' : ''}>รอบบิลปัจจุบัน</option></select>
     <div class="mute">ฐาน (ค่าเฉลี่ย ใช้คูณเป็นยอดรวมรายเดือน): ใช้ไฟ ${nf(B.home, 1)} · ผลิต ${nf(B.solar, 1)} · ซื้อ ${nf(B.imp, 1)} kWh/วัน</div>
     <h3>ขายไฟคืน PEA</h3>
     <div class="row"><div><label for="wi-exportOn">สถานะ</label><select id="wi-exportOn" data-wi="exportOn"><option value="1" ${+d.exportOn ? 'selected' : ''}>ขายได้</option><option value="0" ${+d.exportOn ? '' : 'selected'}>Zero Export</option></select></div>
-    ${inp('exportPerDay', 'ไฟส่งออก kWh/วัน', '0.1', 'ตอนนี้ไม่รู้ค่าจริง เพราะ Zero Export ตัดทิ้ง')}${inp('exportRate', 'ราคาขาย บาท/kWh', '0.01')}</div>
+    ${inp('exportPerDay', 'ไฟส่งออก kWh/วัน', '0.1', meas.length ? 'ค่าเริ่มต้น = ค่าเฉลี่ยจากข้อมูลวัด ' + meas.length + ' วัน' : 'ยังไม่มีวันที่วัดครบ ค่านี้เป็นสมมติฐาน')}${inp('exportRate', 'ราคาขาย บาท/kWh', '0.01')}</div>
     <h3>อัปเกรดระบบ</h3>
     <div class="row"><div><label for="wi-upgrade">เพิ่มแผง</label><select id="wi-upgrade" data-wi="upgrade"><option value="0" ${+d.upgrade ? '' : 'selected'}>ไม่</option><option value="1" ${+d.upgrade ? 'selected' : ''}>เพิ่ม (เช่น 6 kW)</option></select></div>
     ${inp('addSolar', 'ผลิตเพิ่ม kWh/วัน', '0.1', 'สมมติฐาน ยังไม่ยืนยัน: อิงยอดผลิตช่วง Zero Export ซึ่งถูกจำกัด')}${inp('addSelfShare', 'ส่วนที่ใช้เองได้ %', '5', 'ที่เหลือส่งออก (ถ้าขายได้) หรือถูกตัดทิ้ง')}</div>
     ${inp('fee', 'ค่าบริการ บาท/เดือน', '1', 'ปัจจุบัน 1,399 · แพ็กเกจ 6 kW 1,990')}
-    ${batOff ? '<h3>แบตเตอรี่</h3><div class="alert bad">ปิดไว้: ช่วง Zero Export ไม่มีข้อมูลไฟส่วนเกินที่วัดได้ ใช้เลือกขนาดแบตไม่ได้ จะเปิดเมื่อมีข้อมูลส่งออกจริงหลังได้อนุมัติขายไฟ</div>' : `    <h3>แบตเตอรี่</h3>
+    ${batOff ? '<h3>แบตเตอรี่</h3><div class="alert bad">ปิดไว้: ยังไม่มีข้อมูลไฟส่วนเกินที่วัดได้ (ต้องมีข้อมูล Dell ครบวัน หรือ Daily_Extra)</div>' : `    <h3>แบตเตอรี่</h3>
     <div class="row">${inp('batteryKwh', 'ความจุใช้งานได้ kWh', '0.5')}${inp('batteryEff', 'ประสิทธิภาพไป-กลับ %', '1')}${+d.exportOn ? '' : inp('surplusPerDay', 'ไฟส่วนเกินที่ชาร์จได้ kWh/วัน', '0.1', 'กรณี Zero Export')}</div>
-    <div class="mute">แบตชาร์จจากไฟส่วนเกินที่จะส่งออก แล้วจ่ายแทนไฟที่ซื้อ ต่อวันไม่เกินความจุ — เป็นเพดานบน เพราะไม่มีข้อมูลรายชั่วโมง</div>
+    <div class="mute">แบตชาร์จจากไฟส่วนเกินที่จะส่งออก แล้วจ่ายแทนไฟที่ซื้อ ต่อวันไม่เกินความจุ — เป็นเพดานบนจากค่าเฉลี่ยรายวัน (ดูแยกกลางวัน/กลางคืนที่หน้า Dell) จำนวนวันที่วัดได้: ${meas.length}</div>
 `}
   </div>
   <div class="card"><h2>ผลต่อเดือน (30 วัน)</h2><div class="tbl"><table><tr><th></th><th>ตอนนี้</th><th>ฉากทัศน์</th><th>ต่าง</th></tr>
@@ -310,7 +349,7 @@ pageFns.bills = () => {
     ${[...bc].reverse().map(b => `<tr><td>${thm(b.month + '-01')}<div class="mute" style="font-size:12px">จด ${thd(b.read)}</div></td><td>${nf(b.imp)}</td><td>${b.amount != null ? nf(b.amount, 2) : '–'}</td><td>${b.calc ? nf(b.calc.total, 2) + (b.calcDiff != null ? (Math.abs(b.calcDiff) < 0.05 ? ' <span class="good">✓</span>' : ` <span class="bad">${sgn(b.calcDiff, 2)}</span>`) : '') : '–'}</td></tr>`
       + subRow(4, `${T[b.type] || esc(b.type)} · แอปซื้อ ${b.appImp != null ? `<b>${nf(b.appImp, 0)}</b> kWh (${b.covered}/${b.days} วัน)` + (b.appDiffPct != null ? ` <span class="${Math.abs(b.appDiffPct) > 5 ? 'bad' : 'good'}">${sgn(b.appDiffPct, 1)}%</span>` : '') : '–'}`)).join('')}
   </table></div>
-  <div class="mute">"คำนวณ" = ค่าไฟที่แอปนี้คำนวณจากหน่วยในบิล ✓ = ตรงกับบิลจริง (ใช้ยืนยันว่าตั้งอัตราถูก) · "แอปซื้อ" = ผลรวม Net Grid จาก BlueRing ในช่วงเดียวกัน เทียบได้เมื่อครบทุกวันและบิลอ่านจากมิเตอร์จริง</div>
+  <div class="mute">"คำนวณ" = ค่าไฟที่แอปนี้คำนวณจากหน่วยในบิล ✓ = ตรงกับบิลจริง (ใช้ยืนยันว่าตั้งอัตราถูก) · "แอปซื้อ" = ผลรวมหน่วยซื้อในช่วงเดียวกัน (Daily_Extra หรือ Dell ถ้ามีครบวัน ไม่งั้นใช้ Net Grid จาก BlueRing) เทียบได้เมื่อครบทุกวันและบิลอ่านจากมิเตอร์จริง</div>
   <div class="mute">เพิ่มบิลใหม่ที่แท็บ PEA_Bills (bill_month, read_date, import_units, export_units, amount_thb, export_income_thb, reading_type: real/estimated/faulty)</div></div>
   <div class="card"><h2>อัตราค่าไฟที่ใช้อยู่ (รอบปัจจุบัน)</h2><div class="tbl"><table><tr><th>ขั้น</th><th>บาท/หน่วย</th><th>รวม Ft+VAT</th></tr>
     ${t.tiers.map(x => `<tr><td>${x.lo}–${x.hi ?? 'ขึ้นไป'}</td><td>${nf(x.rate, 4)}</td><td>${nf((x.rate + t.ft) * (1 + t.vat), 2)}</td></tr>`).join('')}</table></div>
