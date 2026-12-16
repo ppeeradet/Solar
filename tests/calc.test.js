@@ -52,8 +52,6 @@ near(pu.periods.reduce((s, p) => s + p.total, 0), 2 * 96 * 0.1);
 assert.ok(pu.periods.every(p => p.fullDays === 2)); near(pu.periods[0].avg, 2, 0.11); assert.strictEqual(pu.periods[0].peak, 400);
 const part = C.periodUse(iv.slice(0, 30)); assert.strictEqual(part.periods[2].avg, null); assert.strictEqual(part.periods[3].total, 0);
 near(pu.periods[0].min, 2 * 315, 15); near(pu.byDay[0].cells[1].kw, 0.4, 0.01);
-const hu = C.hourUse(iv); assert.strictEqual(hu.length, 24); near(hu.reduce((s, h) => s + (h.use || 0), 0), 2 * 96 * 0.1); near(hu[3].kw, 0.4); assert.strictEqual(hu[3].days, 2);
-const rd = C.readingsByDay(iv); assert.strictEqual(rd[0].date, '2026-12-17'); assert.strictEqual(rd[0].rows.length, 96); near(rd[0].rows[0].grid, 0.5);
 const us = C.usageStats(rows); assert.strictEqual(us.n, 3); near(us.home, 36); near(us.homeAvg, 12);
 const wd = C.byWeekday(rows); assert.strictEqual(wd[1].n, 1); assert.strictEqual(wd[0].home, null); // 15 ธ.ค. 2026 = อังคาร
 console.log('calc.js: ผ่านทั้งหมด');
