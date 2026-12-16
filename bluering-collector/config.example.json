@@ -1,0 +1,54 @@
+{
+  "spreadsheet_id": "YOUR_SPREADSHEET_ID",
+  "interval_tab": "Dell_Interval",
+  "daily_tab": "Dell_Daily",
+  "macrodroid_daily_tab": "Daily_Data",
+  "compare_threshold_kwh": 0.2,
+  "drive_folder_id": "YOUR_DRIVE_FOLDER_ID",
+  "drive_files": {
+    "STATUS.md": "DRIVE_FILE_ID",
+    "NOTES.md": "DRIVE_FILE_ID",
+    "README.md": "DRIVE_FILE_ID"
+  },
+  "interval_minutes": 15,
+  "daily_after_hour": 6,
+  "backfill_days": 7,
+  "bluestacks_player": "C:\\Program Files\\BlueStacks_polar\\HD-Player.exe",
+  "bluestacks_adb": "C:\\Program Files\\BlueStacks_polar\\HD-Adb.exe",
+  "bluestacks_instance": "Baklava64",
+  "adb_serial": "127.0.0.1:6610",
+  "panel_order": [
+    [
+      "INVERTER_1",
+      "PV1"
+    ],
+    [
+      "INVERTER_1",
+      "PV2"
+    ],
+    [
+      "INVERTER_2",
+      "PV1"
+    ],
+    [
+      "INVERTER_2",
+      "PV2"
+    ],
+    [
+      "INVERTER_3",
+      "PV1"
+    ],
+    [
+      "INVERTER_3",
+      "PV2"
+    ],
+    [
+      "INVERTER_4",
+      "PV1"
+    ],
+    [
+      "INVERTER_4",
+      "PV2"
+    ]
+  ]
+}
