@@ -14,6 +14,7 @@
 - **ก่อน/หลัง**: เทียบ 30 วันก่อน/หลังการเปลี่ยนระบบ (ขายไฟ แบต อัปเกรด)
 - **ฉากทัศน์**: ขายไฟคืน อัปเกรด แบตเตอรี่
 - **บิล PEA**: ตรวจเครื่องคิดค่าไฟกับบิลจริง และเทียบหน่วยซื้อกับแอป
+- **Dell**: เวลาอ่านล่าสุด ใช้ไฟกลางคืน/ไฟเหลือกลางวัน ซื้อ/ขายรายวัน (ประมาณ) และเทียบ MacroDroid กับ Dell
 - **ข้อมูล**: วันที่ขาด วันที่ตัวเลขไม่สอดคล้อง
 
 ค่าไฟคิดตามอัตราขั้นบันไดของ PEA ทั้งรอบบิล (ค่าพลังงาน + ค่าบริการ + Ft + VAT ปัดทีละบรรทัดแบบใบแจ้งหนี้)
@@ -29,6 +30,13 @@
 | `Tariff_History` | kind (energy/service/ft/vat), effective_from, from_unit, to_unit, value |
 | `PEA_Bills` | bill_month, read_date, import_units, export_units, amount_thb, export_income_thb, reading_type (real/estimated/faulty) |
 | `Daily_Extra` | date, grid_import_kwh, grid_export_kwh, battery_charge_kwh, battery_discharge_kwh, battery_soc_end_pct (ว่างได้) |
+
+| `Dell_Interval` | (อ่านอย่างเดียว) ค่าทุก 15 นาทีจาก `bluering-collector/` |
+| `Dell_Daily` | (อ่านอย่างเดียว) ยอดรายวันจาก `bluering-collector/` |
+
+`Daily_Data` (MacroDroid) เป็นแหล่งหลักของหน้าภาพรวมและรายวัน ลำดับของหน่วยซื้อ/ขาย: `Daily_Extra` > `Dell_Interval` (เฉพาะวันที่ครอบคลุม ≥ 23 ชม.) > Net Grid
+ทิศซื้อ/ขายของ Dell อ่านจาก `grid_dir` (`grid_w` เป็นค่าบวก) รายได้ขายไฟนับเมื่อ `export_enabled = 1` เท่านั้น
+หน้าแผงตัดวันที่ผลรวม 8 แผงต่างจาก Solar เกิน 0.2 kWh
 
 `Config_History` keys: `system_kwp`, `service_fee_thb_month`, `export_enabled` (0/1), `export_rate_thb_kwh`, `battery_kwh`, `battery_efficiency`, `meter_read_day`, `solar_start`
 เมื่อระบบเปลี่ยน (ได้อนุมัติขายไฟ ติดแบต อัปเกรด) ให้ **เพิ่มแถวใหม่** ด้วยวันที่เริ่มมีผล ไม่ต้องแก้แถวเดิม
@@ -52,6 +60,14 @@
 ## แก้โค้ด Apps Script ภายหลัง
 
 วางโค้ดใหม่ แล้ว **Deploy > Manage deployments > Edit > Version: New version** (ลิงก์เดิมยังใช้ได้)
+
+## ตัวเก็บข้อมูล
+
+โค้ดอยู่ที่ [`bluering-collector/`](bluering-collector/) (รันบน PC ที่บ้าน)
+
+## ทดสอบ
+
+`node tests/calc.test.js`
 
 ## ออกเวอร์ชันหน้าเว็บ
 

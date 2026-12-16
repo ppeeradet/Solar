@@ -1,0 +1,24 @@
+# environment
+.venv/
+__pycache__/
+*.pyc
+
+# secrets / credentials - never commit
+secrets/
+*.json.key
+token*.json
+service_account*.json
+.env
+
+# screenshots, UI dumps, run data, logs
+out/
+*.png
+*.xml
+data/
+logs/
+*.tmp
+
+# public repo: ids, inverter serials, household data
+config.json
+NOTES.md
+STATUS.md
