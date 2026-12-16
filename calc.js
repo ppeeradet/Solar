@@ -172,6 +172,30 @@ function periodUse(list) {
   const byDay = Object.keys(days).sort().map(date => ({ date, cells: days[date].map((c, i) => ({ use: c.min ? c.use : null, kw: c.min ? c.use * 60 / c.min : null, full: c.min >= (PERIODS[i][2] - PERIODS[i][1]) * 0.85 })) }));
   return { periods, byDay };
 }
+// รายชั่วโมง (รวมทุกวันที่มี) และรายรอบอ่านแยกตามวัน
+const useOf = r => r.flag === 'ok' && r.dc != null ? r.dc : r.homeW != null ? r.homeW * r.min / 60000 : null;
+function hourUse(list) {
+  const h = Array.from({ length: 24 }, (_, hour) => ({ hour, min: 0, use: 0, imp: 0, solarWm: 0, solarMin: 0, peak: null, dates: new Set() }));
+  for (const r of uniqueIntervals(list)) {
+    if (!goodInterval(r)) continue;
+    const use = useOf(r); if (use == null) continue;
+    const t = Math.max(0, +r.at.slice(11, 13) * 60 + +r.at.slice(14, 16) - r.min / 2);
+    const c = h[Math.min(23, Math.floor(t / 60))], g = gridSigned(r);
+    c.min += r.min; c.use += use; c.dates.add(r.date);
+    if (g > 0) c.imp += g * r.min / 60000;
+    if (r.solarW != null) { c.solarWm += r.solarW * r.min; c.solarMin += r.min; }
+    if (r.homeW != null) c.peak = Math.max(c.peak ?? 0, r.homeW);
+  }
+  return h.map(c => ({ hour: c.hour, days: c.dates.size, use: c.min ? c.use : null, imp: c.min ? c.imp : null, kw: c.min ? c.use * 60 / c.min : null,
+    solarKw: c.solarMin ? c.solarWm / c.solarMin / 1000 : null, peak: c.peak == null ? null : c.peak / 1000 }));
+}
+function readingsByDay(list, n = 7) {
+  const m = {};
+  for (const r of uniqueIntervals(list)) (m[r.date] = m[r.date] || []).push(r);
+  return Object.keys(m).sort().reverse().slice(0, n).map(date => ({ date, rows: m[date].map(r => ({ time: r.at.slice(11, 16), home: r.homeW == null ? null : r.homeW / 1000,
+    solar: r.solarW == null ? null : r.solarW / 1000, grid: gridSigned(r) == null ? null : gridSigned(r) / 1000, ok: goodInterval(r) })).reverse() }));
+}
+
 // สรุปรายวันจากแถว Daily_Data
 function usageStats(rows) {
   if (!rows.length) return null;
@@ -477,6 +501,6 @@ function billCheck(data, rows) {
   });
 }
 
-const api = { PERIODS, periodUse, usageStats, byWeekday, FULL_DAY_MIN, gridSigned, sunTimes, dellDays, nightDay, crossCheck, lastRead, staleMinutes, r2, sum, mean, median, quant, D, S, addDays, diffDays, addMonths, configAt, configEvents, tariffAt, bill, marginalRate, cycleOf, prepare, cycles, breakEven, dailyValue, groupBy, summarize, rolling, stats, panelAnalysis, quality, forecast, cashFeeOf, varCost, beforeAfter, scenario, billCheck };
+const api = { hourUse, readingsByDay, PERIODS, periodUse, usageStats, byWeekday, FULL_DAY_MIN, gridSigned, sunTimes, dellDays, nightDay, crossCheck, lastRead, staleMinutes, r2, sum, mean, median, quant, D, S, addDays, diffDays, addMonths, configAt, configEvents, tariffAt, bill, marginalRate, cycleOf, prepare, cycles, breakEven, dailyValue, groupBy, summarize, rolling, stats, panelAnalysis, quality, forecast, cashFeeOf, varCost, beforeAfter, scenario, billCheck };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SolarCalc = api;
 })(this);
