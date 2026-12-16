@@ -248,6 +248,10 @@ def write_status(st):
         f"- Sheet sync: {json.dumps(st.get('sync', {}), ensure_ascii=False)}",
         f"- BlueStacks launched by daemon: {st.get('bluestacks_launches', 0)} times",
         "",
+        "## Links",
+        "- repo: https://github.com/ppeeradet/Solar/tree/main/bluering-collector",
+        "- web app: https://ppeeradet.github.io/Solar/ (v17, Apps Script Version 4, deployed 2026-12-16)",
+        "",
         "## What is running",
         "- Task Scheduler task `BlueRing Collector` -> `.venv\\Scripts\\pythonw.exe daemon.py`"
         " (at logon + every 15 min watchdog; single instance)",
