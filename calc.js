@@ -145,6 +145,48 @@ function nightDay(list) {
     return { ...d, nightFull: d.nightMin >= nightLen * 0.9, dayFull: d.dayMin >= dayLen * 0.9 };
   }).sort((a, b) => a.date.localeCompare(b.date));
 }
+// ---- พฤติกรรมการใช้ไฟ ----
+// ช่วงเวลาของวัน (นาทีจากเที่ยงคืน) ค่าแต่ละรอบอ่านถูกจัดเข้าช่วงตามกึ่งกลางของช่วงอ่าน
+const PERIODS = [['ดึก', 0, 300], ['เช้ามืด', 300, 480], ['เช้า', 480, 660], ['กลางวัน', 660, 900], ['บ่าย', 900, 1080], ['ค่ำ', 1080, 1320], ['ก่อนนอน', 1320, 1440]];
+function periodUse(list) {
+  const days = {};
+  for (const r of uniqueIntervals(list)) {
+    if (!goodInterval(r)) continue;
+    const use = r.flag === 'ok' && r.dc != null ? r.dc : r.homeW != null ? r.homeW * r.min / 60000 : null;
+    if (use == null) continue;
+    const t = Math.max(0, +r.at.slice(11, 13) * 60 + +r.at.slice(14, 16) - r.min / 2);
+    const i = PERIODS.findIndex(p => t >= p[1] && t < p[2]);
+    const d = days[r.date] || (days[r.date] = PERIODS.map(() => ({ use: 0, imp: 0, min: 0, peak: null })));
+    const c = d[i], g = gridSigned(r);
+    c.use += use; c.min += r.min;
+    if (g > 0) c.imp += g * r.min / 60000;
+    if (r.homeW != null) c.peak = Math.max(c.peak ?? 0, r.homeW);
+  }
+  const periods = PERIODS.map(([label, from, to], i) => {
+    const cells = Object.values(days).map(d => d[i]).filter(c => c.min > 0);
+    const full = cells.filter(c => c.min >= (to - from) * 0.85);
+    const peaks = cells.map(c => c.peak).filter(x => x != null);
+    return { label, from, to, total: sum(cells.map(c => c.use)), imp: sum(cells.map(c => c.imp)), fullDays: full.length,
+      avg: full.length ? mean(full.map(c => c.use)) : null, peak: peaks.length ? Math.max(...peaks) : null };
+  });
+  const byDay = Object.keys(days).sort().map(date => ({ date, cells: days[date].map((c, i) => ({ use: c.min ? c.use : null, full: c.min >= (PERIODS[i][2] - PERIODS[i][1]) * 0.85 })) }));
+  return { periods, byDay };
+}
+// สรุปรายวันจากแถว Daily_Data
+function usageStats(rows) {
+  if (!rows.length) return null;
+  const h = rows.map(r => r.home), by = k => rows.reduce((a, b) => k(b.home, a.home) ? b : a);
+  return { n: rows.length, home: sum(h), solar: sum(rows.map(r => r.solar)), homeAvg: mean(h), homeMed: median(h), solarAvg: mean(rows.map(r => r.solar)),
+    max: by((x, y) => x > y), min: by((x, y) => x < y) };
+}
+function byWeekday(rows) {
+  const names = ['จันทร์', 'อังคาร', 'พุธ', 'พฤหัส', 'ศุกร์', 'เสาร์', 'อาทิตย์'];
+  return names.map((name, i) => {
+    const rs = rows.filter(r => (D(r.date).getUTCDay() + 6) % 7 === i);
+    return { name, n: rs.length, home: rs.length ? mean(rs.map(r => r.home)) : null, solar: rs.length ? mean(rs.map(r => r.solar)) : null };
+  });
+}
+
 // เทียบ MacroDroid (หลัก) กับ Dell รายวัน
 function crossCheck(data) {
   const md = {};
@@ -435,6 +477,6 @@ function billCheck(data, rows) {
   });
 }
 
-const api = { FULL_DAY_MIN, gridSigned, sunTimes, dellDays, nightDay, crossCheck, lastRead, staleMinutes, r2, sum, mean, median, quant, D, S, addDays, diffDays, addMonths, configAt, configEvents, tariffAt, bill, marginalRate, cycleOf, prepare, cycles, breakEven, dailyValue, groupBy, summarize, rolling, stats, panelAnalysis, quality, forecast, cashFeeOf, varCost, beforeAfter, scenario, billCheck };
+const api = { PERIODS, periodUse, usageStats, byWeekday, FULL_DAY_MIN, gridSigned, sunTimes, dellDays, nightDay, crossCheck, lastRead, staleMinutes, r2, sum, mean, median, quant, D, S, addDays, diffDays, addMonths, configAt, configEvents, tariffAt, bill, marginalRate, cycleOf, prepare, cycles, breakEven, dailyValue, groupBy, summarize, rolling, stats, panelAnalysis, quality, forecast, cashFeeOf, varCost, beforeAfter, scenario, billCheck };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SolarCalc = api;
 })(this);
