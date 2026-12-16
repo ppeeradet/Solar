@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '23';
+const VERSION = '24';
 const C = window.SolarCalc;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -284,8 +284,8 @@ function usageCards() {
   const fullDays = Object.values(C.dellDays(S.raw.dellInterval)).filter(d => d.full).length;
   const total = C.sum(pu.periods.map(p => p.total));
   const pRows = pu.periods.map(p => { const has = p.min > 0, kw = has ? p.total * 60 / p.min : null, pk = p.peak == null ? null : p.peak / 1000;
-    return `<tr><td>${hm(p.from)}–${hm(p.to)}<div class="mute" style="font-size:12px">${p.label}</div></td><td class="${p.avg == null ? '' : kwC(p.avg * 60 / (p.to - p.from))}">${p.avg == null ? '–' : nf(p.avg, 2)}</td><td>${has && total && fullDays ? nf(p.total / total * 100) + '%' : '–'}</td><td class="${peakC(pk)}">${pk == null ? '–' : nf(pk, 1)}</td></tr>` +
-      (has ? subRow(4, `เฉลี่ย ${nf(kw, 2)} kW · สะสม ${nf(p.total, 2)} · ซื้อ ${nf(p.imp, 2)} kWh · ครบ ${p.fullDays} วัน`) : ''); }).join('');
+    return `<tr><td>${hm(p.from)}–${hm(p.to)}<div class="mute" style="font-size:12px">${p.label}</div></td><td class="${kwC(kw)}">${has ? nf(kw, 2) : '–'}</td><td class="${p.avg == null ? '' : kwC(p.avg * 60 / (p.to - p.from))}">${p.avg == null ? '–' : nf(p.avg, 2)}</td><td>${has && total && fullDays ? nf(p.total / total * 100) + '%' : '–'}</td><td class="${peakC(pk)}">${pk == null ? '–' : nf(pk, 1)}</td></tr>` +
+      (has ? subRow(5, `สะสม ${nf(p.total, 2)} · ซื้อ ${nf(p.imp, 2)} kWh · ครบ ${p.fullDays} วัน`) : ''); }).join('');
   const dRows = [...pu.byDay].reverse().slice(0, 31).map(d => `<tr><td>${thd(d.date)}</td>${d.cells.map(c => `<td class="${kwC(c.kw)}">${c.use == null ? '–' : nf(c.use, 2) + (c.full ? '' : '*')}</td>`).join('')}</tr>`).join('');
   const long = !u ? '' : `<div class="card"><h2>ใช้ไฟรายวันย้อนหลัง</h2>
     <div class="mute">จาก MacroDroid ${thd(M.rows[0].date)} – ${thd(M.rows[M.rows.length - 1].date)} (${u.n} วัน)</div>
@@ -293,13 +293,19 @@ function usageCards() {
     ${calendarTable(M.rows)}
     <h3>ตามรอบบิล (kWh/วัน)</h3><div class="tbl"><table class="cp"><tr><th>รอบ</th><th>ใช้ไฟ</th><th>ผลิต</th></tr>${cycRows}</table></div>
     <details class="legend"><summary>ข้อควรรู้</summary><div class="mute"><div>สีของรอบบิล: ต่างจากค่าเฉลี่ยรวมตั้งแต่ 10% (แดง = มากกว่า, เขียว = น้อยกว่า)</div><div>ผลิตช่วง Zero Export ถูกจำกัดตามโหลดบ้าน ส่วน 14–17 ธ.ค. รวมไฟที่ไหลออก จึงเทียบยอดผลิตข้ามช่วงไม่ได้</div></div></details></div>`;
+  const allMin = C.sum(pu.periods.map(p => p.min)), allKw = allMin ? total * 60 / allMin : null;
+  const allPeaks = pu.periods.filter(p => p.peak != null).map(p => p.peak / 1000), allPk = allPeaks.length ? Math.max(...allPeaks) : null;
+  const everyAvg = pu.periods.every(p => p.avg != null);
+  const sumRow = `<tr><td><b>เฉลี่ยรวม</b></td><td class="${kwC(allKw)}">${allKw == null ? '–' : nf(allKw, 2)}</td><td>${everyAvg ? nf(C.sum(pu.periods.map(p => p.avg)), 2) : '–'}</td><td>–</td><td class="${peakC(allPk)}">${allPk == null ? '–' : nf(allPk, 1)}</td></tr>`;
+  // แถวเฉลี่ยของตารางรายวัน: ใช้วันที่ช่วงนั้นครบ ถ้ายังไม่มี แสดงค่าประมาณจากกำลังไฟเฉลี่ย (นำหน้าด้วย ≈)
+  const avgRow = `<tr><td><b>เฉลี่ย</b></td>${pu.periods.map(p => { const v = p.avg != null ? p.avg : p.min ? p.total * 60 / p.min * (p.to - p.from) / 60 : null; return `<td class="${p.min ? kwC(p.total * 60 / p.min) : ''}">${v == null ? '–' : (p.avg == null ? '≈' : '') + nf(v, 2)}</td>`; }).join('')}</tr>`;
   const periods = `<div class="card"><h2>ใช้ไฟช่วงไหนมาก</h2>
     <div class="mute">ข้อมูลครบวัน ${fullDays} วัน จากที่มี ${pu.byDay.length} วัน${fullDays < 14 ? ' · <b class="bad">ยังสรุปไม่ได้ รอครบ 14 วัน</b>' : ''}</div>
-    ${pu.byDay.length ? `<div class="tbl"><table class="cp"><tr><th>ช่วง</th><th>kWh/วัน</th><th>สัดส่วน</th><th>สูงสุด kW</th></tr>${pRows}</table></div>
-    <h3>แต่ละวัน (kWh)</h3><div class="tbl"><table class="cp"><tr><th>วัน</th>${C.PERIODS.map(p => `<th>${p[1] / 60}–${p[2] / 60}</th>`).join('')}</tr>${dRows}</table></div>
-    <div class="mute">* = ช่วงนั้นข้อมูลยังไม่ครบ</div>
+    ${pu.byDay.length ? `<div class="tbl"><table class="cp"><tr><th>ช่วง</th><th>เฉลี่ย kW</th><th>kWh/วัน</th><th>สัดส่วน</th><th>สูงสุด kW</th></tr>${pRows}${sumRow}</table></div>
+    <h3>แต่ละวัน (kWh)</h3><div class="tbl"><table class="cp"><tr><th>วัน</th>${C.PERIODS.map(p => `<th>${p[1] / 60}–${p[2] / 60}</th>`).join('')}</tr>${dRows}${avgRow}</table></div>
+    <div class="mute">* = ช่วงนั้นข้อมูลยังไม่ครบ · ≈ = ประมาณจากกำลังไฟเฉลี่ย × 4 ชม. เพราะยังไม่มีวันที่ช่วงนั้นครบ</div>
     <details class="legend"><summary>วิธีอ่านและความหมายของสี</summary><div class="mute">
-      <div>kWh/วัน = เฉลี่ยจากวันที่ช่วงนั้นมีข้อมูลอย่างน้อย 85%</div><div>สัดส่วน = คิดจากข้อมูลที่เก็บได้ จึงยังเอนตามช่วงที่เก็บ</div><div>สูงสุด kW = อย่างน้อยเท่านี้ เพราะอ่านทุก 15 นาที</div>
+      <div>kWh/วัน = เฉลี่ยจากวันที่ช่วงนั้นมีข้อมูลอย่างน้อย 85%</div><div>เฉลี่ย kW = จากข้อมูลทุกรอบที่เก็บได้ รวมช่วงที่ยังไม่ครบ</div><div>สัดส่วน = คิดจากข้อมูลที่เก็บได้ จึงยังเอนตามช่วงที่เก็บ</div><div>สูงสุด kW = อย่างน้อยเท่านี้ เพราะอ่านทุก 15 นาที</div>
       <div><span class="sw hg"></span>ใช้เฉลี่ยต่ำกว่า 0.5 kW</div><div><span class="sw hw"></span>0.5–1.5 kW · โหลดสูงสุด 2.5–4 kW</div><div><span class="sw hb"></span>ตั้งแต่ 1.5 kW · โหลดสูงสุดตั้งแต่ 4 kW</div></div></details>` : '<div class="mute">ยังไม่มีข้อมูล</div>'}</div>`;
   return { periods, long };
 }
