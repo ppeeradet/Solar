@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '21';
+const VERSION = '22';
 const C = window.SolarCalc;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -299,7 +299,7 @@ function usageCards() {
     ${fullDays < 14 ? '<div class="alert">ข้อมูลช่วงเวลาเพิ่งเริ่มเก็บ ยังสรุปพฤติกรรมไม่ได้ (รอวันครบอย่างน้อย 14 วัน)</div>' : ''}
     ${pu.byDay.length ? `<div class="tbl"><table class="cp"><tr><th>ช่วง</th><th>เฉลี่ย kW</th><th>kWh/วัน</th><th>สูงสุด kW</th><th>สะสม</th><th>สัดส่วน</th><th>ซื้อสะสม</th></tr>${pRows}</table></div>
     <div class="mute">เฉลี่ย = เฉพาะวันที่ช่วงนั้นมีข้อมูลอย่างน้อย 85% · สัดส่วนคิดจากสะสมที่มี จึงยังเอนตามช่วงที่เก็บได้ · สูงสุด kW เป็นค่าอย่างน้อย เพราะอ่านทุก 15 นาที</div>
-    <h3>รายวันแยกช่วง</h3><div class="tbl"><table class="cp"><tr><th>วัน</th>${C.PERIODS.map(p => `<th>${p[0]}</th>`).join('')}</tr>${dRows}</table></div><div class="mute">* = ช่วงนั้นข้อมูลไม่ครบ · สีคิดจากกำลังไฟเฉลี่ยของช่วง จึงเทียบข้ามช่วงที่ยาวไม่เท่ากันได้</div>${legend([['hg', 'เฉลี่ยต่ำกว่า 0.5 kW: โหลดพื้นฐาน'], ['hw', 'เฉลี่ย 0.5–1.5 kW: ใช้ปานกลาง'], ['hb', 'เฉลี่ยตั้งแต่ 1.5 kW: ใช้หนัก'], ['hw', 'สูงสุด 2.5–4 kW: ใกล้หรือเกินกำลังที่โซลาร์ทำได้'], ['hb', 'สูงสุดตั้งแต่ 4 kW: โหลดพุ่ง']])}` : '<div class="mute">ยังไม่มีข้อมูล</div>'}</div>`;
+    <h3>รายวันแยกช่วง</h3><div class="tbl"><table class="cp"><tr><th>วัน</th>${C.PERIODS.map(p => `<th>${String(p[1] / 60).padStart(2, '0')}–${String(p[2] / 60).padStart(2, '0')}</th>`).join('')}</tr>${dRows}</table></div><div class="mute">* = ช่วงนั้นข้อมูลไม่ครบ · สีคิดจากกำลังไฟเฉลี่ยของช่วง จึงเทียบข้ามช่วงที่ยาวไม่เท่ากันได้</div>${legend([['hg', 'เฉลี่ยต่ำกว่า 0.5 kW: โหลดพื้นฐาน'], ['hw', 'เฉลี่ย 0.5–1.5 kW: ใช้ปานกลาง'], ['hb', 'เฉลี่ยตั้งแต่ 1.5 kW: ใช้หนัก'], ['hw', 'สูงสุด 2.5–4 kW: ใกล้หรือเกินกำลังที่โซลาร์ทำได้'], ['hb', 'สูงสุดตั้งแต่ 4 kW: โหลดพุ่ง']])}` : '<div class="mute">ยังไม่มีข้อมูล</div>'}</div>`;
   return { periods, long };
 }
 
