@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '24';
+const VERSION = '25';
 const C = window.SolarCalc;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -297,11 +297,20 @@ function usageCards() {
   const allPeaks = pu.periods.filter(p => p.peak != null).map(p => p.peak / 1000), allPk = allPeaks.length ? Math.max(...allPeaks) : null;
   const everyAvg = pu.periods.every(p => p.avg != null);
   const sumRow = `<tr><td><b>เฉลี่ยรวม</b></td><td class="${kwC(allKw)}">${allKw == null ? '–' : nf(allKw, 2)}</td><td>${everyAvg ? nf(C.sum(pu.periods.map(p => p.avg)), 2) : '–'}</td><td>–</td><td class="${peakC(allPk)}">${allPk == null ? '–' : nf(allPk, 1)}</td></tr>`;
+  // สรุปตามแสงแดดแบบช่วงตายตัว: โซลาร์ไม่ผลิตหรือน้อย = 00–08 และ 16–24 น. (บล็อก 0,1,4,5) / ช่วงผลิต = 08–16 น. (บล็อก 2,3) ใช้เทียบวันต่อวัน ไม่ใช้เลือกขนาดแบต
+  const grp = idx => { const ps = idx.map(i => pu.periods[i]), mins = C.sum(ps.map(p => p.min));
+    const exact = ps.every(p => p.avg != null), can = ps.every(p => p.min > 0);
+    return { kwh: exact ? C.sum(ps.map(p => p.avg)) : can ? C.sum(ps.map(p => p.total * (p.to - p.from) / p.min)) : null, est: !exact, kw: mins ? C.sum(ps.map(p => p.total)) * 60 / mins : null }; };
+  const gLow = grp([0, 1, 4, 5]), gSun = grp([2, 3]), gAll = gLow.kwh != null && gSun.kwh != null ? gLow.kwh + gSun.kwh : null;
+  const gRow = (name, hrs, g) => `<tr><td>${name}<div class="mute" style="font-size:12px">${hrs}</div></td><td>${g.kwh == null ? '–' : (g.est ? '≈' : '') + nf(g.kwh, 2)}</td><td>${gAll ? nf(g.kwh / gAll * 100) + '%' : '–'}</td><td class="${kwC(g.kw)}">${g.kw == null ? '–' : nf(g.kw, 2)}</td></tr>`;
+  const fixedTbl = `<h3>ตามแสงแดด (ช่วงตายตัว)</h3><div class="tbl"><table class="cp"><tr><th>ช่วง</th><th>kWh/วัน</th><th>สัดส่วน</th><th>เฉลี่ย kW</th></tr>${gRow('โซลาร์ไม่ผลิต/ผลิตน้อย', '00–08 และ 16–24 น.', gLow)}${gRow('ช่วงผลิต', '08–16 น.', gSun)}</table></div>
+    <div class="mute">ช่วง 16:00–17:15 โซลาร์ยังผลิตอยู่ (ทิศตะวันตก) และ 07:15–08:00 เริ่มผลิต จึงนับไฟช่วงโซลาร์ไม่ผลิตสูงกว่าจริงเล็กน้อย ใช้เทียบวันต่อวันได้ แต่ไม่ใช้เลือกขนาดแบต (ดูตารางไฟกลางคืนที่คิดจากตะวันตกดิน)</div>`;
   // แถวเฉลี่ยของตารางรายวัน: ใช้วันที่ช่วงนั้นครบ ถ้ายังไม่มี แสดงค่าประมาณจากกำลังไฟเฉลี่ย (นำหน้าด้วย ≈)
   const avgRow = `<tr><td><b>เฉลี่ย</b></td>${pu.periods.map(p => { const v = p.avg != null ? p.avg : p.min ? p.total * 60 / p.min * (p.to - p.from) / 60 : null; return `<td class="${p.min ? kwC(p.total * 60 / p.min) : ''}">${v == null ? '–' : (p.avg == null ? '≈' : '') + nf(v, 2)}</td>`; }).join('')}</tr>`;
   const periods = `<div class="card"><h2>ใช้ไฟช่วงไหนมาก</h2>
     <div class="mute">ข้อมูลครบวัน ${fullDays} วัน จากที่มี ${pu.byDay.length} วัน${fullDays < 14 ? ' · <b class="bad">ยังสรุปไม่ได้ รอครบ 14 วัน</b>' : ''}</div>
     ${pu.byDay.length ? `<div class="tbl"><table class="cp"><tr><th>ช่วง</th><th>เฉลี่ย kW</th><th>kWh/วัน</th><th>สัดส่วน</th><th>สูงสุด kW</th></tr>${pRows}${sumRow}</table></div>
+    ${fixedTbl}
     <h3>แต่ละวัน (kWh)</h3><div class="tbl"><table class="cp"><tr><th>วัน</th>${C.PERIODS.map(p => `<th>${p[1] / 60}–${p[2] / 60}</th>`).join('')}</tr>${dRows}${avgRow}</table></div>
     <div class="mute">* = ช่วงนั้นข้อมูลยังไม่ครบ · ≈ = ประมาณจากกำลังไฟเฉลี่ย × 4 ชม. เพราะยังไม่มีวันที่ช่วงนั้นครบ</div>
     <details class="legend"><summary>วิธีอ่านและความหมายของสี</summary><div class="mute">
